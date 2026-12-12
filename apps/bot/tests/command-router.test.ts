@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getTableColumns } from 'drizzle-orm';
 import sharp from 'sharp';
 import {
   Client,
@@ -80,18 +81,83 @@ function makeMockDb(initial: Partial<MockDbState> = {}) {
     return [];
   }
 
+  function buildColumnMap(table: unknown): Map<string, string> {
+    const cols = getTableColumns(table as never);
+    const map = new Map<string, string>();
+    for (const [propKey, col] of Object.entries(cols)) {
+      map.set((col as { name: string }).name, propKey);
+    }
+    return map;
+  }
+
+  function matchesWhereExpr(
+    colMap: Map<string, string>,
+    row: Record<string, unknown>,
+    expr: unknown,
+  ): boolean {
+    if (!expr || typeof expr !== 'object' || !('queryChunks' in expr)) {
+      return true;
+    }
+    const chunks = (expr as { queryChunks: unknown[] }).queryChunks;
+    const isEqExpr = chunks.some(
+      (c) =>
+        c !== null &&
+        typeof c === 'object' &&
+        'value' in c &&
+        Array.isArray((c as { value: unknown }).value) &&
+        (c as { value: unknown[] }).value[0] === ' = ',
+    );
+    if (isEqExpr) {
+      const colChunk = chunks.find(
+        (c) => c !== null && typeof c === 'object' && 'name' in c && 'columnType' in c,
+      ) as { name: string } | undefined;
+      const paramChunk = chunks.find(
+        (c) =>
+          c !== null &&
+          typeof c === 'object' &&
+          'value' in c &&
+          !Array.isArray((c as { value: unknown }).value),
+      ) as { value: unknown } | undefined;
+      if (!colChunk || !paramChunk) {
+        return true;
+      }
+      const propKey = colMap.get(colChunk.name) ?? colChunk.name;
+      return row[propKey] === paramChunk.value;
+    }
+
+    const nested = chunks.filter(
+      (c) => c !== null && typeof c === 'object' && 'queryChunks' in c,
+    );
+    if (nested.length === 0) {
+      return true;
+    }
+    const hasOr = chunks.some(
+      (c) =>
+        c !== null &&
+        typeof c === 'object' &&
+        'value' in c &&
+        Array.isArray((c as { value: unknown }).value) &&
+        (c as { value: unknown[] }).value[0] === ' or ',
+    );
+    return hasOr
+      ? nested.some((sub) => matchesWhereExpr(colMap, row, sub))
+      : nested.every((sub) => matchesWhereExpr(colMap, row, sub));
+  }
+
   const db = {
     select: vi.fn(() => ({
       from: vi.fn((table: unknown) => {
         const rows = getRowsForTable(table);
+        const colMap = buildColumnMap(table);
         return {
-          where: vi.fn(() => {
-            const promise = Promise.resolve(rows) as Promise<typeof rows> & {
-              limit: (n: number) => Promise<typeof rows>;
-              orderBy: () => Promise<typeof rows>;
+          where: vi.fn((whereExpr?: unknown) => {
+            const filtered = rows.filter((row) => matchesWhereExpr(colMap, row, whereExpr));
+            const promise = Promise.resolve(filtered) as Promise<typeof filtered> & {
+              limit: (n: number) => Promise<typeof filtered>;
+              orderBy: () => Promise<typeof filtered>;
             };
-            promise.limit = vi.fn(async (n: number) => rows.slice(0, n));
-            promise.orderBy = vi.fn(async () => rows);
+            promise.limit = vi.fn(async (n: number) => filtered.slice(0, n));
+            promise.orderBy = vi.fn(async () => filtered);
             return promise;
           }),
         };
@@ -112,7 +178,7 @@ function makeMockDb(initial: Partial<MockDbState> = {}) {
             }
           } else if (table === gameClasses) {
             for (const item of items) {
-              if (!state.classRows.some((r) => r.code === item.code)) {
+              if (!state.classRows.some((r) => r.guildId === item.guildId && r.code === item.code)) {
                 state.classRows.push({ id: `uuid-${item.code}`, ...item });
               }
             }
@@ -150,12 +216,15 @@ function makeMockDb(initial: Partial<MockDbState> = {}) {
     })),
     update: vi.fn((table: unknown) => ({
       set: vi.fn((patch: Record<string, unknown>) => ({
-        where: vi.fn(() => {
+        where: vi.fn((whereExpr?: unknown) => {
           const rows = getRowsForTable(table);
+          const colMap = buildColumnMap(table);
           const updated: Array<Record<string, unknown>> = [];
           for (let i = 0; i < rows.length; i++) {
-            rows[i] = { ...rows[i], ...patch };
-            updated.push(rows[i]);
+            if (matchesWhereExpr(colMap, rows[i], whereExpr)) {
+              rows[i] = { ...rows[i], ...patch };
+              updated.push(rows[i]);
+            }
           }
           const promise = Promise.resolve(updated) as Promise<typeof updated> & {
             returning: () => Promise<typeof updated>;
@@ -501,6 +570,95 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
     expect(errLogs[0].correlationId).toBe('corr-777');
   });
 
+  it('uses editReply for deferred ephemeral component errors and followUp for deferUpdate() component errors', async () => {
+    const { ctx } = makeTestContext({
+      buttonHandlers: [
+        {
+          prefix: 'comp:ephem-defer:',
+          minTier: 'MEMBER',
+          execute: vi.fn(async (interaction) => {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            throw new Error('ephemeral deferred component failure');
+          }),
+        },
+        {
+          prefix: 'comp:update-defer:',
+          minTier: 'MEMBER',
+          execute: vi.fn(async (interaction) => {
+            await interaction.deferUpdate();
+            throw new Error('deferUpdate component failure');
+          }),
+        },
+      ] as ComponentHandler<never>[],
+    });
+
+    const ephemButton = {
+      id: 'comp-err-1',
+      guildId: 'g1',
+      user: { id: 'u1' },
+      customId: 'comp:ephem-defer:1',
+      member: makeMember(),
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      isChatInputCommand: () => false,
+      isAutocomplete: () => false,
+      isButton: () => true,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      isMessageComponent: () => true,
+      deferReply: vi.fn(async function (this: { deferred: boolean; ephemeral: boolean | null }) {
+        this.deferred = true;
+        this.ephemeral = true;
+      }),
+      reply: vi.fn(async () => undefined),
+      editReply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+    };
+
+    await routeInteraction(ephemButton as never, ctx);
+    expect(ephemButton.editReply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining('comp-err-1'),
+      }),
+    );
+    expect(ephemButton.followUp).not.toHaveBeenCalled();
+    expect(ephemButton.reply).not.toHaveBeenCalled();
+
+    const updateButton = {
+      id: 'comp-err-2',
+      guildId: 'g1',
+      user: { id: 'u1' },
+      customId: 'comp:update-defer:1',
+      member: makeMember(),
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      isChatInputCommand: () => false,
+      isAutocomplete: () => false,
+      isButton: () => true,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      isMessageComponent: () => true,
+      deferUpdate: vi.fn(async function (this: { deferred: boolean }) {
+        this.deferred = true;
+      }),
+      reply: vi.fn(async () => undefined),
+      editReply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+    };
+
+    await routeInteraction(updateButton as never, ctx);
+    expect(updateButton.followUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining('comp-err-2'),
+        flags: MessageFlags.Ephemeral,
+      }),
+    );
+    expect(updateButton.editReply).not.toHaveBeenCalled();
+    expect(updateButton.reply).not.toHaveBeenCalled();
+  });
+
   it('executes /setup init and /setup sheet cleanly and extracts valid Google Sheet IDs', async () => {
     expect(
       extractGoogleSheetId(
@@ -577,7 +735,7 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
     );
   });
 
-  it('executes /profile set, /profile view, and class autocomplete', async () => {
+  it('executes /profile set, /profile view, and class autocomplete excluding inactive and foreign-guild classes', async () => {
     const { ctx, state } = makeTestContext({
       classRows: [
         {
@@ -604,8 +762,56 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
           sortOrder: 1,
           isActive: true,
         },
+        {
+          id: 'cls-inactive',
+          guildId: 'g1',
+          code: 'thuong_lan',
+          nameVi: 'Thương Lan',
+          roleGroup: 'TANK',
+          emojiMarkup: '🌊',
+          logoUrl: null,
+          colorHex: '#0891B2',
+          sortOrder: 9,
+          isActive: false,
+        },
+        {
+          id: 'cls-other-guild',
+          guildId: 'g-other',
+          code: 'to_van_other',
+          nameVi: 'Tố Vấn Khác',
+          roleGroup: 'HEALER',
+          emojiMarkup: '🌸',
+          logoUrl: null,
+          colorHex: '#EC4899',
+          sortOrder: 1,
+          isActive: true,
+        },
       ],
     });
+
+    const respondAll = vi.fn(async () => undefined);
+    await routeInteraction(
+      {
+        id: 'ac-all',
+        guildId: 'g1',
+        user: { id: 'u1' },
+        commandName: 'profile',
+        isChatInputCommand: () => false,
+        isAutocomplete: () => true,
+        isButton: () => false,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+        options: {
+          getFocused: () => ({ name: 'primary_class', value: '' }),
+        },
+        respond: respondAll,
+      } as never,
+      ctx,
+    );
+    expect(respondAll).toHaveBeenCalledWith([
+      expect.objectContaining({ value: 'to_van' }),
+      expect.objectContaining({ value: 'thiet_y' }),
+    ]);
 
     const respond = vi.fn(async () => undefined);
     await routeInteraction(
@@ -829,6 +1035,7 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
     });
     await routeInteraction(toggleInteraction as never, ctx);
     expect(state.classRows.find((c) => c.code === 'to_van')?.isActive).toBe(false);
+    expect(state.classRows.find((c) => c.code === 'thieu_lam')?.isActive).toBe(true);
   });
 
   it('creates Discord client with exact 5 required gateway intents and listens on Events.ClientReady', async () => {

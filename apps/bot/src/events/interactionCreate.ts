@@ -108,12 +108,12 @@ export async function sendSafeEphemeralReply(
     return;
   }
   if (interaction.deferred) {
-    if (interaction.isMessageComponent()) {
-      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
-      return;
-    }
     if (interaction.ephemeral) {
       await interaction.editReply({ content });
+      return;
+    }
+    if (interaction.isMessageComponent()) {
+      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
       return;
     }
     await interaction.deleteReply().catch(() => undefined);
