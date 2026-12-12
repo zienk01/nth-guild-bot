@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+.open-next/
+.turbo/
+.wrangler/
+*.tsbuildinfo
+
+# Environment & Secrets (NEVER commit tokens or service account keys)
+.env
+.env.*
+!.env.example
+*service-account*.json
+*credentials*.json
+google-key.json
+
+# Runtime logs & debug artifacts
+logs/
+*.log
+*.ndjson
+
+# Temporary exports & audio buffers
+tmp/
+temp/
+*.mp3
+*.pcm
+*.opus
+*.xlsx
+!docs/**/*.xlsx
+
+# Test coverage
+coverage/
+.vitest/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo
