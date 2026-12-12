@@ -15,6 +15,8 @@ import {
 import type { GameClassRow } from '@nth/db';
 import type { SignupStatus } from '@nth/shared';
 import { fetchGuildClasses } from '../commands/helpers.js';
+import { checkInteractionTier, replyRbacDenied } from '../events/interactionCreate.js';
+import { applyNoShowPenalties } from '../services/points.service.js';
 import {
   fetchEventById,
   fetchEventSignupForUser,
@@ -445,6 +447,50 @@ async function handleAbsentModalSubmit(
   });
 }
 
+async function handleNoShowConfirmButton(
+  interaction: ButtonInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const { allowed, actualTier } = await checkInteractionTier(interaction, ctx, 'OFFICER');
+  if (!allowed) {
+    await replyRbacDenied(interaction, 'OFFICER', actualTier, ctx, 'btn:evt:noshow-confirm:');
+    return;
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const guildId = interaction.guildId!;
+  const eventId = parseSuffixId(interaction.customId, 'evt:noshow-confirm:');
+  if (!eventId) {
+    await interaction.editReply({ content: '⚠️ Mã sự kiện trên nút bấm không hợp lệ.' });
+    return;
+  }
+
+  let result;
+  try {
+    result = await applyNoShowPenalties(ctx.db, {
+      guildId,
+      eventId,
+      officerId: interaction.user.id,
+    });
+  } catch (err) {
+    await interaction.editReply({
+      content: `⚠️ ${err instanceof Error ? err.message : String(err)}`,
+    });
+    return;
+  }
+
+  ctx.sheetsSync?.schedule(guildId, eventId);
+
+  await interaction.editReply({
+    content: [
+      `⚠️ Đã xác nhận trừ điểm **No-Show** cho sự kiện \`${eventId.slice(0, 8)}\`:`,
+      `• Đã trừ điểm: **${result.penalizedCount}** thành viên`,
+      `• Bỏ qua (đã xử lý trước đó): **${result.skippedDuplicates}** thành viên`,
+    ].join('\n'),
+  });
+}
+
 export const eventSignupButtonHandlers: ComponentHandler<ButtonInteraction>[] = [
   {
     prefix: 'evt:join:',
@@ -472,6 +518,11 @@ export const eventSignupButtonHandlers: ComponentHandler<ButtonInteraction>[] = 
     prefix: 'evt:absent:',
     minTier: 'MEMBER',
     execute: (interaction) => handleAbsentButton(interaction),
+  },
+  {
+    prefix: 'evt:noshow-confirm:',
+    minTier: 'OFFICER',
+    execute: (interaction, ctx) => handleNoShowConfirmButton(interaction, ctx),
   },
 ];
 

@@ -12,6 +12,7 @@ import {
 import { classCommand } from './class.js';
 import { debugCommand } from './debug.js';
 import { eventCommand } from './event.js';
+import { pointsCommand } from './points.js';
 import { profileCommand } from './profile.js';
 import { setupCommand } from './setup.js';
 import { teamCommand } from './team.js';
@@ -22,6 +23,7 @@ export { classCommand } from './class.js';
 export { debugCommand } from './debug.js';
 export { eventCommand } from './event.js';
 export { teamCommand } from './team.js';
+export { pointsCommand } from './points.js';
 
 export interface CommandRegistry {
   commands: Map<string, SlashCommandModule>;
@@ -41,6 +43,7 @@ export function createCommands(): Map<string, SlashCommandModule> {
     debugCommand,
     eventCommand,
     teamCommand,
+    pointsCommand,
   ];
   return new Map(list.map((cmd) => [cmd.data.name, cmd]));
 }

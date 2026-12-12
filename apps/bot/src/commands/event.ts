@@ -1,5 +1,8 @@
 import { and, asc, eq, or } from 'drizzle-orm';
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   GuildScheduledEventEntityType,
@@ -15,6 +18,10 @@ import {
   type MatchResult,
 } from '@nth/shared';
 import { checkInteractionTier, replyRbacDenied } from '../events/interactionCreate.js';
+import {
+  collectEventVoiceMembers,
+  executeVoiceCheckin,
+} from '../services/points.service.js';
 import {
   buildSignupActionRow,
   createGuildEvent,
@@ -664,6 +671,98 @@ async function handleEventRemind(
   });
 }
 
+async function handleEventCheckinVoice(
+  interaction: ChatInputCommandInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const guildId = interaction.guildId!;
+  const rawEventId = interaction.options.getString('event_id', true);
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const event = await resolveGuildEvent(ctx.db, guildId, rawEventId);
+  if (!event) {
+    await interaction.editReply({
+      content: `⚠️ Không tìm thấy sự kiện khớp với \`${rawEventId}\`.`,
+    });
+    return;
+  }
+
+  const memberVoice = interaction.member as { voice?: { channelId?: string | null } } | null;
+  const fallbackChannelId =
+    memberVoice?.voice?.channelId ??
+    interaction.guild?.voiceStates?.cache?.get(interaction.user.id)?.channelId ??
+    interaction.guild?.members?.cache?.get(interaction.user.id)?.voice?.channelId ??
+    null;
+
+  const voiceUserIds = collectEventVoiceMembers(
+    interaction.guild ?? {},
+    {
+      voiceChannelIds: event.voiceChannelIds,
+      voiceCategoryId: event.voiceCategoryId,
+    },
+    fallbackChannelId,
+  );
+
+  let result;
+  try {
+    result = await executeVoiceCheckin(ctx.db, {
+      guildId,
+      eventId: event.id,
+      voiceUserIds,
+      officerId: interaction.user.id,
+    });
+  } catch (err) {
+    await interaction.editReply({
+      content: `⚠️ ${err instanceof Error ? err.message : String(err)}`,
+    });
+    return;
+  }
+
+  ctx.sheetsSync?.schedule(guildId, event.id);
+
+  const embed = new EmbedBuilder()
+    .setColor(BONG_NGOO_ACCENT_COLOR)
+    .setTitle(`🔊 Điểm Danh Voice — ${event.title}`)
+    .setDescription(
+      `Mã sự kiện: \`${event.id.slice(0, 8)}\` • Phát hiện **${voiceUserIds.size}** thành viên trong kênh Voice.`,
+    )
+    .addFields(
+      { name: '✅ Đã cộng điểm mới', value: `**${result.awardedCount}**`, inline: true },
+      { name: '🚶 Walk-in bổ sung', value: `**${result.walkInCount}**`, inline: true },
+      { name: '⏭️ Bỏ qua trùng lặp', value: `**${result.skippedDuplicates}**`, inline: true },
+    )
+    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Chấm công bất biến theo sự kiện' })
+    .setTimestamp();
+
+  const components: Array<ActionRowBuilder<ButtonBuilder>> = [];
+  if (result.pendingNoShows.length > 0) {
+    const mentions = result.pendingNoShows.slice(0, 30).map((id) => `<@${id}>`);
+    const extraCount = result.pendingNoShows.length - mentions.length;
+    const suffix = extraCount > 0 ? ` *(và ${extraCount} người khác)*` : '';
+    embed.addFields({
+      name: `⚠️ Chờ xác nhận No-Show (${result.pendingNoShows.length})`,
+      value: `${mentions.join(', ')}${suffix}`.slice(0, 1024),
+      inline: false,
+    });
+
+    components.push(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`evt:noshow-confirm:${event.id}`)
+          .setLabel('Xác nhận trừ điểm No-Show')
+          .setEmoji('⚠️')
+          .setStyle(ButtonStyle.Danger),
+      ),
+    );
+  }
+
+  await interaction.editReply({
+    embeds: [embed],
+    components,
+  });
+}
+
 export const eventCommand: SlashCommandModule = {
   minTier: 'MEMBER',
   data: new SlashCommandBuilder()
@@ -839,6 +938,18 @@ export const eventCommand: SlashCommandModule = {
             .setDescription('Tag thêm thành viên có role Bang nhưng chưa điểm danh (mặc định false)')
             .setRequired(false),
         ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('checkin-voice')
+        .setDescription('Chấm công đa phòng Voice và cộng điểm chuyên cần tự động (Officer)')
+        .addStringOption((opt) =>
+          opt
+            .setName('event_id')
+            .setDescription('Chọn sự kiện hoặc nhập mã ngắn 8 ký tự')
+            .setAutocomplete(true)
+            .setRequired(true),
+        ),
     ),
 
   async autocomplete(interaction, ctx) {
@@ -908,6 +1019,10 @@ export const eventCommand: SlashCommandModule = {
     }
     if (subcommand === 'remind') {
       await handleEventRemind(interaction, ctx);
+      return;
+    }
+    if (subcommand === 'checkin-voice') {
+      await handleEventCheckinVoice(interaction, ctx);
       return;
     }
 

@@ -1004,6 +1004,7 @@ describe('Roster Service & Signup UI', () => {
       'debug',
       'event',
       'team',
+      'points',
     ]);
     expect(registry.buttonHandlers.map((h) => h.prefix)).toEqual([
       'evt:join:',
@@ -1011,6 +1012,7 @@ describe('Roster Service & Signup UI', () => {
       'evt:bench:',
       'evt:late:',
       'evt:absent:',
+      'evt:noshow-confirm:',
     ]);
     expect(registry.selectHandlers.map((h) => h.prefix)).toEqual(['evt:quickclass:']);
     expect(registry.modalHandlers.map((h) => h.prefix)).toEqual(['evt:absentmodal:']);
