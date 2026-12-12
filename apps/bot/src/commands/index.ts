@@ -14,12 +14,14 @@ import { debugCommand } from './debug.js';
 import { eventCommand } from './event.js';
 import { profileCommand } from './profile.js';
 import { setupCommand } from './setup.js';
+import { teamCommand } from './team.js';
 
 export { setupCommand } from './setup.js';
 export { profileCommand } from './profile.js';
 export { classCommand } from './class.js';
 export { debugCommand } from './debug.js';
 export { eventCommand } from './event.js';
+export { teamCommand } from './team.js';
 
 export interface CommandRegistry {
   commands: Map<string, SlashCommandModule>;
@@ -38,6 +40,7 @@ export function createCommands(): Map<string, SlashCommandModule> {
     classCommand,
     debugCommand,
     eventCommand,
+    teamCommand,
   ];
   return new Map(list.map((cmd) => [cmd.data.name, cmd]));
 }

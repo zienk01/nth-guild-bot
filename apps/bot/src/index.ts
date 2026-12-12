@@ -8,6 +8,7 @@ import { createCommandRegistry } from './commands/index.js';
 import { RuntimeDiagnostics } from './debug/runtime-state.js';
 import { registerClientReadyHandler } from './events/clientReady.js';
 import { routeInteraction } from './events/interactionCreate.js';
+import { startWebSyncPoller } from './services/web-sync.service.js';
 import type { BotContext } from './types.js';
 
 function isExecutedDirectly(): boolean {
@@ -48,6 +49,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     void routeInteraction(interaction, ctx);
   });
 
+  let webSyncPoller: { stop: () => void } | undefined;
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) {
@@ -56,6 +58,17 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down Bổng Ngoo gracefully');
     diagnostics.setGatewayStatus({ connected: false });
+
+    if (webSyncPoller) {
+      try {
+        webSyncPoller.stop();
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'Failed to stop web_sync_jobs poller during shutdown',
+        );
+      }
+    }
 
     const debugServer = lifecycle.getDebugServer();
     if (debugServer) {
@@ -101,6 +114,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
 
   try {
     await client.login(env.DISCORD_TOKEN);
+    webSyncPoller = startWebSyncPoller(ctx, client);
   } catch (err) {
     process.off('SIGINT', handleSignal);
     process.off('SIGTERM', handleSignal);

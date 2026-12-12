@@ -1003,6 +1003,7 @@ describe('Roster Service & Signup UI', () => {
       'class',
       'debug',
       'event',
+      'team',
     ]);
     expect(registry.buttonHandlers.map((h) => h.prefix)).toEqual([
       'evt:join:',
