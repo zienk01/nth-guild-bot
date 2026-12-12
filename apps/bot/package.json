@@ -12,6 +12,7 @@
   "dependencies": {
     "@nth/db": "*",
     "@nth/shared": "*",
-    "discord.js": "^14.28.1"
+    "discord.js": "^14.28.1",
+    "sharp": "^0.35.6"
   }
 }
