@@ -295,12 +295,11 @@ async function handleQuickStatusButton(
     return;
   }
 
-  const profile = await fetchMemberProfile(ctx.db, guildId, userId);
   const saved = await upsertEventSignup(ctx.db, {
     eventId,
     guildId,
     userId,
-    classId: profile?.primaryClassId ?? null,
+    classId: null,
     status,
     note: null,
   });
@@ -428,13 +427,12 @@ async function handleAbsentModalSubmit(
 
   const rawReason = interaction.fields.getTextInputValue('reason');
   const note = rawReason.trim() || null;
-  const profile = await fetchMemberProfile(ctx.db, guildId, userId);
 
   await upsertEventSignup(ctx.db, {
     eventId,
     guildId,
     userId,
-    classId: profile?.primaryClassId ?? null,
+    classId: null,
     status: 'ABSENT',
     note,
   });

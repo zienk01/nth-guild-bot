@@ -619,7 +619,7 @@ export async function upsertEventSignup(
     fetchEventSignupForUser(db, input.eventId, input.userId),
   ]);
 
-  const resolvedClassId = input.classId ?? profile?.primaryClassId ?? existing?.classId ?? null;
+  const resolvedClassId = input.classId ?? existing?.classId ?? profile?.primaryClassId ?? null;
   const combatPowerSnapshot = profile?.combatPower ?? existing?.combatPowerSnapshot ?? 0;
   const resolvedNote = input.note === undefined ? null : input.note;
   const now = new Date();

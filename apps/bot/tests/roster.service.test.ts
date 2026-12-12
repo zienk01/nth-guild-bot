@@ -1269,4 +1269,248 @@ describe('Roster Service & Signup UI', () => {
       opponentName: 'Hắc Long Bang',
     });
   });
+
+  it('caps allowedMentions.users at <= 100 per chunk derived from chunk mentions when /event remind exceeds 100 users', async () => {
+    const eventRow = makeEventRow();
+    const signedIds = Array.from({ length: 65 }, (_, i) => `100000000000000${String(i).padStart(3, '0')}`);
+    const unsignedIds = Array.from({ length: 55 }, (_, i) => `200000000000000${String(i).padStart(3, '0')}`);
+
+    const { ctx } = makeRosterContext({
+      eventRows: [{ ...eventRow }],
+      signupRows: signedIds.map((id, i) => ({
+        id: `sig-${i}`,
+        eventId: eventRow.id,
+        discordUserId: id,
+        classId: 'cls-to-van',
+        status: 'CONFIRMED',
+        attendanceStatus: 'PENDING',
+        note: null,
+        combatPowerSnapshot: 150_000,
+        signedAt: new Date(1_700_000_000_000 + i),
+        updatedAt: new Date(1_700_000_000_000 + i),
+      })),
+    });
+
+    const memberCache = new Map(
+      [...signedIds, ...unsignedIds].map((id) => [
+        id,
+        {
+          id,
+          user: { bot: false },
+          roles: { cache: new Map([['member-role', { id: 'member-role' }]]) },
+        },
+      ]),
+    );
+    const channelSend = vi.fn(async () => ({ id: 'rem-msg', channelId: 'ch-event-1' }));
+    const remindCmd = {
+      id: 'evt-cmd-remind-120',
+      guildId: 'g1',
+      guild: {
+        name: 'Nghịch Thủy Hàn',
+        ownerId: 'owner-999',
+        channels: {
+          fetch: vi.fn(async () => ({
+            id: 'ch-event-1',
+            isTextBased: () => true,
+            send: channelSend,
+          })),
+        },
+        members: {
+          cache: memberCache,
+          fetch: vi.fn(async () => undefined),
+        },
+      },
+      user: { id: 'officer-1' },
+      commandName: 'event',
+      member: makeMember(['off-role']),
+      client: { channels: { fetch: vi.fn() } },
+      replied: false,
+      deferred: false,
+      ephemeral: true,
+      isChatInputCommand: () => true,
+      isAutocomplete: () => false,
+      isButton: () => false,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      isMessageComponent: () => false,
+      reply: vi.fn(async () => undefined),
+      deferReply: vi.fn(async function (this: { deferred: boolean }) {
+        this.deferred = true;
+      }),
+      editReply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+      options: {
+        getSubcommand: vi.fn(() => 'remind'),
+        getString: vi.fn(() => eventRow.id),
+        getBoolean: vi.fn(() => true),
+      },
+    };
+
+    await routeInteraction(remindCmd as never, ctx);
+
+    expect(channelSend.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const allAllowedAcrossChunks = new Set<string>();
+    for (const call of channelSend.mock.calls) {
+      const payload = call[0] as {
+        content: string;
+        allowedMentions: { parse: string[]; users: string[] };
+      };
+      expect(payload.content.length).toBeLessThanOrEqual(2000);
+      expect(payload.allowedMentions.parse).toEqual([]);
+      expect(payload.allowedMentions.users.length).toBeLessThanOrEqual(100);
+      const expectedInChunk = [...payload.content.matchAll(/<@([a-zA-Z0-9_-]+)>/g)].map(
+        (m) => m[1]!,
+      );
+      expect(payload.allowedMentions.users).toEqual([...new Set(expectedInChunk)]);
+      for (const id of payload.allowedMentions.users) {
+        allAllowedAcrossChunks.add(id);
+      }
+    }
+    expect(allAllowedAcrossChunks.size).toBe(120);
+  });
+
+  it('preserves per-event Đổi phái class override across Dự bị, Vào trễ, and Xin vắng modal instead of reverting to profile.primaryClassId', async () => {
+    const eventRow = makeEventRow();
+    const { ctx, state } = makeRosterContext({
+      eventRows: [{ ...eventRow }],
+      profileRows: [
+        {
+          id: 'prof-override',
+          guildId: 'g1',
+          discordUserId: 'u-override',
+          ign: 'ĐổiPháiThủ',
+          primaryClassId: 'cls-to-van',
+          secondaryClassId: null,
+          combatPower: 180_000,
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    const editMessage = vi.fn(async () => undefined);
+    const fakeClient = {
+      channels: {
+        fetch: vi.fn(async () => ({
+          isTextBased: () => true,
+          messages: {
+            fetch: vi.fn(async () => ({ edit: editMessage })),
+          },
+        })),
+      },
+    };
+
+    const baseComponent = {
+      guildId: 'g1',
+      user: { id: 'u-override' },
+      member: makeMember(),
+      client: fakeClient,
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      isChatInputCommand: () => false,
+      isAutocomplete: () => false,
+      isMessageComponent: () => true,
+      deferReply: vi.fn(async function (this: { deferred: boolean; ephemeral: boolean | null }) {
+        this.deferred = true;
+        this.ephemeral = true;
+      }),
+      deferUpdate: vi.fn(async function (this: { deferred: boolean }) {
+        this.deferred = true;
+      }),
+      editReply: vi.fn(async () => undefined),
+      reply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+    };
+
+    // 1. Join using profile primaryClassId ('cls-to-van')
+    await routeInteraction(
+      {
+        ...baseComponent,
+        id: 'ovr-join',
+        customId: `evt:join:${eventRow.id}`,
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+      } as never,
+      ctx,
+    );
+    expect(state.signupRows[0]).toMatchObject({
+      discordUserId: 'u-override',
+      classId: 'cls-to-van',
+      status: 'CONFIRMED',
+    });
+
+    // 2. Override class for this event via Đổi phái -> 'cls-thiet-y'
+    await routeInteraction(
+      {
+        ...baseComponent,
+        id: 'ovr-class',
+        customId: `evt:quickclass:${eventRow.id}:KEEP_OR_CONFIRM`,
+        values: ['cls-thiet-y'],
+        ephemeral: true,
+        isButton: () => false,
+        isStringSelectMenu: () => true,
+        isModalSubmit: () => false,
+      } as never,
+      ctx,
+    );
+    expect(state.signupRows[0]).toMatchObject({
+      classId: 'cls-thiet-y',
+      status: 'CONFIRMED',
+    });
+
+    // 3. Click Dự bị -> status BENCH, keeps 'cls-thiet-y'
+    await routeInteraction(
+      {
+        ...baseComponent,
+        id: 'ovr-bench',
+        customId: `evt:bench:${eventRow.id}`,
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+      } as never,
+      ctx,
+    );
+    expect(state.signupRows[0]).toMatchObject({
+      classId: 'cls-thiet-y',
+      status: 'BENCH',
+    });
+
+    // 4. Click Vào trễ -> status TENTATIVE, keeps 'cls-thiet-y'
+    await routeInteraction(
+      {
+        ...baseComponent,
+        id: 'ovr-late',
+        customId: `evt:late:${eventRow.id}`,
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+      } as never,
+      ctx,
+    );
+    expect(state.signupRows[0]).toMatchObject({
+      classId: 'cls-thiet-y',
+      status: 'TENTATIVE',
+    });
+
+    // 5. Submit Xin vắng modal -> status ABSENT, keeps 'cls-thiet-y'
+    await routeInteraction(
+      {
+        ...baseComponent,
+        id: 'ovr-absent',
+        customId: `evt:absentmodal:${eventRow.id}`,
+        isButton: () => false,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => true,
+        isMessageComponent: () => false,
+        fields: { getTextInputValue: vi.fn(() => 'Bận đột xuất') },
+      } as never,
+      ctx,
+    );
+    expect(state.signupRows[0]).toMatchObject({
+      classId: 'cls-thiet-y',
+      status: 'ABSENT',
+      note: 'Bận đột xuất',
+    });
+  });
 });
