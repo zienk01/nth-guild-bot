@@ -37,48 +37,62 @@ function asSendableChannel(channel: unknown): SendableChannelLike | null {
   return null;
 }
 
+async function fetchSendableChannelById(
+  interaction: ChatInputCommandInteraction,
+  channelId: string,
+): Promise<SendableChannelLike | null> {
+  try {
+    const fromGuild = await interaction.guild?.channels?.fetch?.(channelId);
+    const sendableGuild = asSendableChannel(fromGuild);
+    if (sendableGuild) {
+      return sendableGuild;
+    }
+  } catch {
+    // Fall through to client fetch
+  }
+
+  try {
+    const fromClient = await interaction.client?.channels?.fetch?.(channelId);
+    const sendableClient = asSendableChannel(fromClient);
+    if (sendableClient) {
+      return sendableClient;
+    }
+  } catch {
+    // Fall through
+  }
+
+  return null;
+}
+
 async function resolveTargetPublishChannel(
   interaction: ChatInputCommandInteraction,
   explicitChannel: unknown,
   preferredChannelId: string | null | undefined,
 ): Promise<SendableChannelLike | null> {
-  const directExplicit = asSendableChannel(explicitChannel);
-  if (directExplicit) {
-    return directExplicit;
-  }
-
-  const candidateIds: string[] = [];
-  if (
-    explicitChannel &&
-    typeof explicitChannel === 'object' &&
-    'id' in explicitChannel &&
-    typeof (explicitChannel as { id?: unknown }).id === 'string'
-  ) {
-    candidateIds.push((explicitChannel as { id: string }).id);
-  }
-  if (preferredChannelId) {
-    candidateIds.push(preferredChannelId);
-  }
-
-  for (const channelId of candidateIds) {
-    try {
-      const fromGuild = await interaction.guild?.channels?.fetch?.(channelId);
-      const sendableGuild = asSendableChannel(fromGuild);
-      if (sendableGuild) {
-        return sendableGuild;
-      }
-    } catch {
-      // Fall through to client fetch
+  if (explicitChannel !== null && explicitChannel !== undefined) {
+    const directExplicit = asSendableChannel(explicitChannel);
+    if (directExplicit) {
+      return directExplicit;
     }
 
-    try {
-      const fromClient = await interaction.client?.channels?.fetch?.(channelId);
-      const sendableClient = asSendableChannel(fromClient);
-      if (sendableClient) {
-        return sendableClient;
-      }
-    } catch {
-      // Fall through
+    const explicitId =
+      typeof explicitChannel === 'object' &&
+      'id' in explicitChannel &&
+      typeof (explicitChannel as { id?: unknown }).id === 'string'
+        ? (explicitChannel as { id: string }).id
+        : null;
+
+    if (!explicitId) {
+      return null;
+    }
+
+    return fetchSendableChannelById(interaction, explicitId);
+  }
+
+  if (preferredChannelId) {
+    const preferred = await fetchSendableChannelById(interaction, preferredChannelId);
+    if (preferred) {
+      return preferred;
     }
   }
 

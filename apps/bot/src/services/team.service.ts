@@ -101,11 +101,9 @@ async function initEventSquadsInTx(
     .delete(eventSquads)
     .where(and(eq(eventSquads.eventId, event.id), gt(eventSquads.squadIndex, squadCount)));
 
-  if (options?.partySize !== undefined) {
-    await tx
-      .delete(squadAssignments)
-      .where(and(eq(squadAssignments.eventId, event.id), gt(squadAssignments.slotIndex, partySize)));
-  }
+  await tx
+    .delete(squadAssignments)
+    .where(and(eq(squadAssignments.eventId, event.id), gt(squadAssignments.slotIndex, partySize)));
 
   const createdOrUpdated: EventSquadRow[] = [];
   for (let squadIndex = 1; squadIndex <= squadCount; squadIndex++) {

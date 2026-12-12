@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTableColumns } from 'drizzle-orm';
+import sharp from 'sharp';
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
 import {
   events,
@@ -1102,5 +1103,214 @@ describe('Squad Management & Web Sync Jobs', () => {
     expect(state.webSyncJobRows.find((j) => j.id === 'job-missing-evt')?.status).toBe('FAILED');
     expect(state.webSyncJobRows.find((j) => j.id === 'job-unknown')?.status).toBe('FAILED');
     expect(state.webSyncJobRows.find((j) => j.id === 'job-ok')?.status).toBe('DONE');
+  });
+
+  it('passes AbortSignal timeout to remote logo fetch and rejects oversized Content-Length before reading arrayBuffer', async () => {
+    const validPng = await sharp({
+      create: {
+        width: 16,
+        height: 16,
+        channels: 4,
+        background: { r: 236, g: 72, b: 153, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const oversizedArrayBuffer = vi.fn(async () => new ArrayBuffer(8));
+    const oversizedCancel = vi.fn(async () => undefined);
+    const validArrayBuffer = vi.fn(async () =>
+      validPng.buffer.slice(validPng.byteOffset, validPng.byteOffset + validPng.byteLength),
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('oversized.png')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-length': String(5 * 1024 * 1024) }),
+          body: { cancel: oversizedCancel },
+          arrayBuffer: oversizedArrayBuffer,
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-length': String(validPng.byteLength) }),
+        arrayBuffer: validArrayBuffer,
+      } as unknown as Response;
+    });
+
+    const { db, state } = makeMockTeamDb({
+      webSyncJobRows: [
+        {
+          id: 'job-logo-too-big',
+          guildId: 'g1',
+          eventId: null,
+          action: 'SYNC_CLASS_EMOJI',
+          status: 'PENDING',
+          payload: {
+            classCode: 'to_van',
+            imageUrl: 'https://cdn.example.com/oversized.png',
+          },
+          errorMessage: null,
+          createdAt: new Date('2026-12-12T09:00:01.000Z'),
+          processedAt: null,
+        },
+        {
+          id: 'job-logo-ok',
+          guildId: 'g1',
+          eventId: null,
+          action: 'SYNC_CLASS_EMOJI',
+          status: 'PENDING',
+          payload: {
+            classCode: 'to_van',
+            imageUrl: 'https://cdn.example.com/valid.png',
+          },
+          errorMessage: null,
+          createdAt: new Date('2026-12-12T09:00:02.000Z'),
+          processedAt: null,
+        },
+      ],
+    });
+
+    const emojiCreate = vi.fn(async ({ name }: { name: string }) => ({
+      id: '999000111222',
+      name,
+      imageURL: () => 'https://cdn.discordapp.com/emojis/999000111222.png',
+    }));
+    const fakeClient = {
+      channels: {} as never,
+      application: {
+        emojis: {
+          fetch: vi.fn(async () => new Map()),
+          create: emojiCreate,
+          delete: vi.fn(async () => undefined),
+        },
+      },
+    };
+
+    const result = await processPendingWebSyncJobs({
+      db: db as never,
+      client: fakeClient as never,
+      logger: createLogger('websync-fetch-test', { writeToFile: false }),
+    });
+
+    expect(result).toEqual({ processed: 1, failed: 1 });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    for (const call of fetchSpy.mock.calls) {
+      expect(call[1]?.signal).toBeInstanceOf(AbortSignal);
+    }
+    expect(oversizedArrayBuffer).not.toHaveBeenCalled();
+    expect(oversizedCancel).toHaveBeenCalledTimes(1);
+    expect(validArrayBuffer).toHaveBeenCalledTimes(1);
+    expect(emojiCreate).toHaveBeenCalledTimes(1);
+
+    const failedJob = state.webSyncJobRows.find((j) => j.id === 'job-logo-too-big')!;
+    const okJob = state.webSyncJobRows.find((j) => j.id === 'job-logo-ok')!;
+    expect(failedJob.status).toBe('FAILED');
+    expect(failedJob.errorMessage).toMatch(/4 MB|Content-Length/i);
+    expect(okJob.status).toBe('DONE');
+  });
+
+  it('/team publish does NOT silently fall back when explicit channel option cannot be resolved as a sendable text channel', async () => {
+    const eventRow = makeEventRow({ channelId: 'ch-default-event' });
+    const { ctx, state } = makeBotContext({
+      eventRows: [{ ...eventRow }],
+    });
+    await initEventSquads(ctx.db, eventRow.id, { squadCount: 2, partySize: 6 });
+    expect(state.squadRows).toHaveLength(2);
+
+    const fallbackCurrentSend = vi.fn(async () => ({ id: 'should-not-send' }));
+    const fallbackDefaultSend = vi.fn(async () => ({ id: 'should-not-send-default' }));
+    const editReply = vi.fn(async () => undefined);
+
+    const interaction = {
+      id: 'team-pub-explicit-fail',
+      guildId: 'g1',
+      user: { id: 'off-1' },
+      commandName: 'team',
+      member: makeMember(['off-role']),
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      channel: { id: 'ch-current-1', send: fallbackCurrentSend },
+      guild: {
+        channels: {
+          fetch: vi.fn(async (id: string) => {
+            if (id === 'ch-default-event') {
+              return { id: 'ch-default-event', send: fallbackDefaultSend };
+            }
+            // Explicit non-sendable channel (e.g. voice or unresolvable)
+            return { id: 'ch-voice-explicit' };
+          }),
+        },
+      },
+      client: {
+        channels: {
+          fetch: vi.fn(async () => null),
+        },
+      },
+      isChatInputCommand: () => true,
+      isAutocomplete: () => false,
+      isButton: () => false,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      deferReply: vi.fn(async function (this: { deferred: boolean; ephemeral: boolean | null }) {
+        this.deferred = true;
+        this.ephemeral = true;
+      }),
+      editReply,
+      reply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+      options: {
+        getSubcommand: vi.fn(() => 'publish'),
+        getString: vi.fn((name: string) => (name === 'event_id' ? eventRow.id : null)),
+        getChannel: vi.fn(() => ({ id: 'ch-voice-explicit' })),
+      },
+    };
+
+    await routeInteraction(interaction as never, ctx);
+
+    expect(fallbackCurrentSend).not.toHaveBeenCalled();
+    expect(fallbackDefaultSend).not.toHaveBeenCalled();
+    expect(editReply).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringMatching(/kênh văn bản hợp lệ/i),
+      }),
+    );
+  });
+
+  it('initEventSquads cleans orphaned slotIndex > event.partySize even when partySize option is omitted', async () => {
+    const eventRow = makeEventRow({ maxPlayers: 12, partySize: 6 });
+    const { db, state } = makeMockTeamDb({
+      eventRows: [{ ...eventRow }],
+    });
+
+    const largeSquads = await initEventSquads(db as never, eventRow.id, {
+      squadCount: 2,
+      partySize: 8,
+    });
+    expect(largeSquads.map((s) => s.maxSlots)).toEqual([8, 8]);
+
+    for (let slot = 1; slot <= 8; slot++) {
+      state.assignmentRows.push({
+        id: `assign-${slot}`,
+        eventId: eventRow.id,
+        squadId: largeSquads[0]!.id,
+        discordUserId: `u-slot-${slot}`,
+        slotIndex: slot,
+        isLeader: slot === 1,
+        assignedBy: 'officer-1',
+        assignedAt: new Date(),
+      });
+    }
+    expect(state.assignmentRows).toHaveLength(8);
+
+    // Re-init omitting partySize -> shrinks back to event.partySize (6) and must clean slots 7 & 8
+    const shrunkSquads = await initEventSquads(db as never, eventRow.id);
+    expect(shrunkSquads.map((s) => s.maxSlots)).toEqual([6, 6]);
+    expect(state.assignmentRows.map((a) => a.slotIndex)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });

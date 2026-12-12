@@ -76,9 +76,21 @@ async function runClassEmojiSyncJob(
     if (parsedUrl.protocol !== 'https:') {
       throw new Error('Class logo imageUrl must use HTTPS');
     }
-    const response = await fetch(parsedUrl.toString());
+    const response = await fetch(parsedUrl.toString(), {
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch class logo from URL (HTTP ${response.status})`);
+    }
+    const contentLengthHeader = response.headers?.get?.('content-length');
+    if (contentLengthHeader) {
+      const declaredBytes = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_REMOTE_LOGO_BYTES) {
+        await response.body?.cancel?.().catch(() => undefined);
+        throw new Error(
+          `Remote class logo Content-Length (${declaredBytes} bytes) exceeds 4 MB limit`,
+        );
+      }
     }
     const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.byteLength === 0 || buffer.byteLength > MAX_REMOTE_LOGO_BYTES) {
