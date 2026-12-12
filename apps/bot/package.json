@@ -1,0 +1,16 @@
+{
+  "name": "@nth/bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@nth/shared": "*",
+    "discord.js": "^14.28.1"
+  }
+}
