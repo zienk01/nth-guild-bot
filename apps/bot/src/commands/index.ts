@@ -1,0 +1,47 @@
+import type {
+  ButtonInteraction,
+  ModalSubmitInteraction,
+  StringSelectMenuInteraction,
+} from 'discord.js';
+import type { ComponentHandler, SlashCommandModule } from '../types.js';
+import { classCommand } from './class.js';
+import { debugCommand } from './debug.js';
+import { profileCommand } from './profile.js';
+import { setupCommand } from './setup.js';
+
+export { setupCommand } from './setup.js';
+export { profileCommand } from './profile.js';
+export { classCommand } from './class.js';
+export { debugCommand } from './debug.js';
+
+export interface CommandRegistry {
+  commands: Map<string, SlashCommandModule>;
+  buttonHandlers: ComponentHandler<ButtonInteraction>[];
+  selectHandlers: ComponentHandler<StringSelectMenuInteraction>[];
+  modalHandlers: ComponentHandler<ModalSubmitInteraction>[];
+}
+
+/**
+ * Build the slash command map keyed by command name.
+ */
+export function createCommands(): Map<string, SlashCommandModule> {
+  const list: SlashCommandModule[] = [
+    setupCommand,
+    profileCommand,
+    classCommand,
+    debugCommand,
+  ];
+  return new Map(list.map((cmd) => [cmd.data.name, cmd]));
+}
+
+/**
+ * Build the full command and interactive component handler registry for BotContext.
+ */
+export function createCommandRegistry(): CommandRegistry {
+  return {
+    commands: createCommands(),
+    buttonHandlers: [],
+    selectHandlers: [],
+    modalHandlers: [],
+  };
+}

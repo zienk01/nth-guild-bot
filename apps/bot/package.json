@@ -13,6 +13,7 @@
     "@nth/db": "*",
     "@nth/shared": "*",
     "discord.js": "^14.28.1",
+    "drizzle-orm": "^0.45.4",
     "sharp": "^0.35.6"
   }
 }
