@@ -4,8 +4,14 @@ import type {
   StringSelectMenuInteraction,
 } from 'discord.js';
 import type { ComponentHandler, SlashCommandModule } from '../types.js';
+import {
+  eventSignupButtonHandlers,
+  eventSignupModalHandlers,
+  eventSignupSelectHandlers,
+} from '../interactions/event-signup.js';
 import { classCommand } from './class.js';
 import { debugCommand } from './debug.js';
+import { eventCommand } from './event.js';
 import { profileCommand } from './profile.js';
 import { setupCommand } from './setup.js';
 
@@ -13,6 +19,7 @@ export { setupCommand } from './setup.js';
 export { profileCommand } from './profile.js';
 export { classCommand } from './class.js';
 export { debugCommand } from './debug.js';
+export { eventCommand } from './event.js';
 
 export interface CommandRegistry {
   commands: Map<string, SlashCommandModule>;
@@ -30,6 +37,7 @@ export function createCommands(): Map<string, SlashCommandModule> {
     profileCommand,
     classCommand,
     debugCommand,
+    eventCommand,
   ];
   return new Map(list.map((cmd) => [cmd.data.name, cmd]));
 }
@@ -40,8 +48,8 @@ export function createCommands(): Map<string, SlashCommandModule> {
 export function createCommandRegistry(): CommandRegistry {
   return {
     commands: createCommands(),
-    buttonHandlers: [],
-    selectHandlers: [],
-    modalHandlers: [],
+    buttonHandlers: [...eventSignupButtonHandlers],
+    selectHandlers: [...eventSignupSelectHandlers],
+    modalHandlers: [...eventSignupModalHandlers],
   };
 }

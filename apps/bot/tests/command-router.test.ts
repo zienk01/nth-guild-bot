@@ -1120,7 +1120,7 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
       rest: { put } as never,
     });
     expect(guildRes.scope).toBe('guild');
-    expect(guildRes.commandNames).toEqual(['setup', 'profile', 'class', 'debug']);
+    expect(guildRes.commandNames).toEqual(['setup', 'profile', 'class', 'debug', 'event']);
     expect(put).toHaveBeenCalledWith(
       Routes.applicationGuildCommands('app-1', 'guild-99'),
       expect.objectContaining({ body: expect.any(Array) }),
