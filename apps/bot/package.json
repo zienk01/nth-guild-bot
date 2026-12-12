@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@nth/db": "*",
     "@nth/shared": "*",
     "discord.js": "^14.28.1"
   }
