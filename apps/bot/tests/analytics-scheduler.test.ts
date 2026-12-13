@@ -1011,4 +1011,135 @@ describe('Analytics Service, /stats, /overview & UTC+7 Scheduler', () => {
       expect.objectContaining({ value: 'evt-open-1' }),
     ]);
   });
+
+  it('renders /overview across multiple fields without dropping #10 leader or dormant overflow when 18-digit custom emojis exceed 950 chars', async () => {
+    const now = new Date();
+    const customEmoji = '<:nth_than_tuong:123456789012345678>';
+    const customClasses = [
+      {
+        id: 'cls-tt-18',
+        guildId: 'g1',
+        code: 'than_tuong',
+        nameVi: 'Thần Tương',
+        roleGroup: 'RANGED_DPS',
+        appEmojiId: '123456789012345678',
+        emojiMarkup: customEmoji,
+        logoUrl: 'https://cdn.discordapp.com/emojis/123456789012345678.png',
+        colorHex: '#2563EB',
+        sortOrder: 3,
+        isActive: true,
+      },
+    ];
+
+    const completedEvents = [1, 2, 3].map((idx) =>
+      makeEventRow({
+        id: `evt-hist-${idx}`,
+        title: `Bang Chiến #${idx}`,
+        matchResult: idx === 3 ? 'LOSS' : 'WIN',
+        status: 'COMPLETED',
+        startAt: new Date(now.getTime() - (4 - idx) * 7 * 24 * 60 * 60 * 1000),
+      }),
+    );
+
+    const activeLeaders = Array.from({ length: 10 }, (_, idx) => ({
+      discordUserId: `1000000000000000${String(idx + 1).padStart(2, '0')}`,
+      ign: `TopLeaderDaiHiep_${String(idx + 1).padStart(2, '0')}`,
+      combatPower: 220_000 - idx * 1000,
+    }));
+
+    const dormantMembers = Array.from({ length: 14 }, (_, idx) => ({
+      discordUserId: `2000000000000000${String(idx + 1).padStart(2, '0')}`,
+      ign: `NguDongDaiHiep_${String(idx + 1).padStart(2, '0')}`,
+      combatPower: 150_000 - idx * 500,
+    }));
+
+    const profileRows = [...activeLeaders, ...dormantMembers].map((m, idx) => ({
+      id: `prof-ov-${idx}`,
+      guildId: 'g1',
+      discordUserId: m.discordUserId,
+      ign: m.ign,
+      primaryClassId: 'cls-tt-18',
+      secondaryClassId: null,
+      combatPower: m.combatPower,
+      updatedAt: now,
+    }));
+
+    const ledgerRows = activeLeaders.flatMap((leader, idx) =>
+      completedEvents.map((evt, eIdx) => ({
+        id: `led-ov-${idx}-${eIdx}`,
+        guildId: 'g1',
+        discordUserId: leader.discordUserId,
+        eventId: evt.id,
+        seasonKey: '2026-12',
+        deltaPoints: 100 - idx * 5,
+        category: 'BANG_CHIEN',
+        reason: 'BC',
+        grantedBy: 'gm-1',
+        createdAt: now,
+      })),
+    );
+
+    const { ctx } = makeTestContext({
+      classRows: customClasses,
+      profileRows,
+      eventRows: completedEvents,
+      ledgerRows,
+    });
+
+    const overviewInteraction = {
+      id: 'ov-overflow-1',
+      guildId: 'g1',
+      guild: { name: 'Nghịch Thủy Hàn', ownerId: 'owner-999' },
+      user: { id: 'gm-1' },
+      commandName: 'overview',
+      member: makeMember(['gm-role']),
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      isChatInputCommand: () => true,
+      isAutocomplete: () => false,
+      isButton: () => false,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      isMessageComponent: () => false,
+      reply: vi.fn(async () => undefined),
+      deferReply: vi.fn(async function (this: { deferred: boolean; ephemeral: boolean | null }) {
+        this.deferred = true;
+        this.ephemeral = true;
+      }),
+      editReply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+      options: {
+        getSubcommand: vi.fn(() => null),
+        getString: vi.fn(() => null),
+      },
+    };
+
+    await routeInteraction(overviewInteraction as never, ctx);
+    expect(overviewInteraction.deferReply).toHaveBeenCalledWith({
+      flags: MessageFlags.Ephemeral,
+    });
+
+    const replyPayload = overviewInteraction.editReply.mock.calls[0]?.[0] as {
+      embeds: Array<{ toJSON: () => Record<string, unknown> }>;
+    };
+    expect(replyPayload.embeds.length).toBeGreaterThanOrEqual(1);
+
+    const embedJsonList = replyPayload.embeds.map((e) => e.toJSON());
+    for (const embedJson of embedJsonList) {
+      const fields = (embedJson.fields as Array<{ name: string; value: string }>) ?? [];
+      expect(fields.length).toBeLessThanOrEqual(25);
+      for (const field of fields) {
+        expect(field.name.length).toBeLessThanOrEqual(256);
+        expect(field.value.length).toBeLessThanOrEqual(1024);
+      }
+      expect(JSON.stringify(embedJson).length).toBeLessThan(6000);
+    }
+
+    const combined = JSON.stringify(embedJsonList);
+    expect(combined).toContain('#10');
+    expect(combined).toContain('TopLeaderDaiHiep_10');
+    expect(combined).toContain(customEmoji);
+    expect(combined).toContain('2 thành viên khác');
+  });
 });
