@@ -8,7 +8,7 @@
 <p>
   <img src="https://github.com/zienk01/nth-guild-bot/actions/workflows/ci.yml/badge.svg" alt="CI" />
   <img src="https://img.shields.io/badge/Status-In%20Development-f59e0b?style=for-the-badge" alt="Status" />
-  <img src="https://img.shields.io/badge/Progress-Phase%200%20%7C%20Repo%20%26%20Plan%20Ready-2563eb?style=for-the-badge" alt="Progress" />
+  <img src="https://img.shields.io/badge/Progress-Phase%201%20Complete%20%7C%20Phase%202%20Next-10b981?style=for-the-badge" alt="Progress" />
   <img src="https://img.shields.io/badge/Node.js-24%20LTS-339933?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js" />
   <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/discord.js-v14.28-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="discord.js" />
@@ -32,8 +32,8 @@
 | Giai đoạn | Hạng mục | Trạng thái | Tài liệu / Plan |
 | :---: | :--- | :---: | :--- |
 | **Phase 0** | Nghiên cứu kiến trúc 2026, chốt Design Spec, khởi tạo Repo & Plan | ![Done](https://img.shields.io/badge/Done-100%25-10b981?style=flat-square) | [Design Spec](./docs/superpowers/specs/2026-12-12-nth-discord-bot-design.md) |
-| **Phase 1** | Nền móng Monorepo, Logging/Debug, DB 12 bảng, Logo Lưu Phái, Điểm Danh & Xếp Team Bang Chiến, Chấm công Voice, Tích Điểm, Google Sheets Realtime & `.xlsx`, Thống kê Leader & Bang Chủ | ![Planned](https://img.shields.io/badge/Next%20Up-0%25-f59e0b?style=flat-square) | [Phase 1 Plan](./docs/superpowers/plans/2026-12-12-phase1-core-bang-chien.md) |
-| **Phase 2** | Voice Text-to-Speech Tiếng Việt (DAVE E2EE, Per-Guild Queue, Từ điển Nghịch Thủy Hàn, `!auto` / `!leave`) | ![Planned](https://img.shields.io/badge/Planned-0%25-64748b?style=flat-square) | [Phase 2 Plan](./docs/superpowers/plans/2026-12-12-phase2-vietnamese-tts.md) |
+| **Phase 1** | Nền móng Monorepo, Logging/Debug, DB 12 bảng, Logo Lưu Phái, Điểm Danh & Xếp Team Bang Chiến, Chấm công Voice, Tích Điểm, Google Sheets Realtime & `.xlsx`, Thống kê Leader & Bang Chủ | ![Done](https://img.shields.io/badge/Done-100%25-10b981?style=flat-square) | [Phase 1 Plan](./docs/superpowers/plans/2026-12-12-phase1-core-bang-chien.md) |
+| **Phase 2** | Voice Text-to-Speech Tiếng Việt (DAVE E2EE, Per-Guild Queue, Từ điển Nghịch Thủy Hàn, `!auto` / `!leave`) | ![Next Up](https://img.shields.io/badge/Next%20Up-0%25-f59e0b?style=flat-square) | [Phase 2 Plan](./docs/superpowers/plans/2026-12-12-phase2-vietnamese-tts.md) |
 | **Phase 3** | AI Chat Bang Hội (Chào member mới, `@tag` theo chuỗi reply + ngữ cảnh bang, Gemini 2.5 Flash + fallback Workers AI) | ![Planned](https://img.shields.io/badge/Planned-0%25-64748b?style=flat-square) | [Phase 3 Plan](./docs/superpowers/plans/2026-12-12-phase3-ai-guild-chat.md) |
 | **Phase 4** | Web Dashboard trên Cloudflare Pages (Next.js + Discord OAuth2 + Kéo-thả 60 người + Biểu đồ Bang Chủ) | ![Backlog](https://img.shields.io/badge/Backlog-0%25-94a3b8?style=flat-square) | *Lập plan sau Phase 1–3* |
 
@@ -44,14 +44,14 @@
   - [x] Chốt Design Spec (11 bảng PostgreSQL, kiến trúc Cloud 0đ, Observability & Debug Harness)
   - [x] Khởi tạo Git repo, `.gitignore`, `.env.example`, `README.md`, GitHub Actions CI (`.github/workflows/ci.yml`) & chia tách 3 Implementation Plans
 - **Phase 1 — Lõi Bang Chiến, Logo Phái, Tích Điểm & Excel Online**
-  - [ ] Monorepo `npm workspaces` + Structured Logging (`pino` NDJSON + `correlationId`) + Local Debug Server (`127.0.0.1:3099`)
-  - [ ] Database PostgreSQL 12 bảng (`Drizzle ORM` + `prepare: false` cho Supabase Pooler) + Seed 10 Lưu phái Nghịch Thủy Hàn
-  - [ ] Tạo bộ 10 Logo Lưu phái mặc định + Đồng bộ **Discord Application Emojis** + lệnh `/class set-logo`
-  - [ ] Hồ sơ nhân vật `/profile` + Tạo lịch Bang Chiến / Scrim `/event create` + Bảng điểm danh 5 nút (`Tham gia`, `Đổi phái`, `Dự bị`, `Vào trễ`, `Xin vắng`)
-  - [ ] Thuật toán chia tổ đội 6 người `/team auto-balance` (ưu tiên Healer/Tank + snake-draft Công lực + xử lý overflow > 60) & chỉnh tay `/team move`
-  - [ ] Chấm công tự động quét nhiều phòng Voice `/event checkin-voice` + Sổ cái tích điểm bất biến `/points` (tách Điểm chuyên cần & Số dư đổi quà)
-  - [ ] Đồng bộ **Google Sheets Online thời gian thực** (debounced 4s `batchUpdate` 4 tab) + Xuất `.xlsx` offline (`exceljs`)
-  - [ ] Thống kê Leader `/stats leader`, Tổng quan sức khỏe bang cho Bang Chủ `/overview` & Cron nhắc lịch tự động
+  - [x] Monorepo `npm workspaces` + Structured Logging (`pino` NDJSON + `correlationId`) + Local Debug Server (`127.0.0.1:3099`)
+  - [x] Database PostgreSQL 12 bảng (`Drizzle ORM` + `prepare: false` cho Supabase Pooler) + Seed 10 Lưu phái Nghịch Thủy Hàn
+  - [x] Tạo bộ 10 Logo Lưu phái mặc định + Đồng bộ **Discord Application Emojis** + lệnh `/class set-logo`
+  - [x] Hồ sơ nhân vật `/profile` + Tạo lịch Bang Chiến / Scrim `/event create` + Bảng điểm danh 5 nút (`Tham gia`, `Đổi phái`, `Dự bị`, `Vào trễ`, `Xin vắng`)
+  - [x] Thuật toán chia tổ đội 6 người `/team auto-balance` (ưu tiên Healer/Tank + snake-draft Công lực + xử lý overflow > 60) & chỉnh tay `/team move`
+  - [x] Chấm công tự động quét nhiều phòng Voice `/event checkin-voice` + Sổ cái tích điểm bất biến `/points` (tách Điểm chuyên cần & Số dư đổi quà)
+  - [x] Đồng bộ **Google Sheets Online thời gian thực** (debounced 4s `batchUpdate` 4 tab) + Xuất `.xlsx` offline (`exceljs`)
+  - [x] Thống kê Leader `/stats leader`, Tổng quan sức khỏe bang cho Bang Chủ `/overview` & Cron nhắc lịch tự động
 - **Phase 2 — Voice TTS Tiếng Việt (kiểu TTSVoice)**
   - [ ] Kết nối Voice chuẩn 2026 (`@discordjs/voice` 0.19 + `@snazzah/davey` DAVE E2EE + `libsodium-wrappers` AEAD + `ffmpeg-static`)
   - [ ] `TTSProvider` (`msedge-tts` giọng `vi-VN-HoaiMyNeural` / `vi-VN-NamMinhNeural` + fallback Google TTS)
@@ -155,7 +155,7 @@ nth-guild-bot/
 
 ---
 
-## 🚀 Hướng Dẫn Khởi Chạy (Sẽ Kích Hoạt Sau Phase 1)
+## 🚀 Hướng Dẫn Khởi Chạy (Phase 1 Ready)
 
 ```bash
 # 1. Cài đặt dependencies

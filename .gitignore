@@ -37,6 +37,10 @@ temp/
 coverage/
 .vitest/
 
+# Superpowers isolated worktrees & SDD scratch workspaces
+.worktrees/
+.superpowers/
+
 # OS & Editor files
 .DS_Store
 Thumbs.db

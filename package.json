@@ -1,0 +1,30 @@
+{
+  "name": "nth-guild-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "build": "tsc -b",
+    "dev:bot": "tsx watch apps/bot/src/index.ts",
+    "bot:deploy-commands": "tsx apps/bot/src/deploy-commands.ts",
+    "db:push": "npm --workspace=@nth/db run db:push",
+    "db:seed": "npm --workspace=@nth/db run db:seed",
+    "smoke:db": "tsx apps/bot/src/scripts/smoke-db.ts",
+    "smoke:sheets": "tsx apps/bot/src/scripts/smoke-sheets.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}
