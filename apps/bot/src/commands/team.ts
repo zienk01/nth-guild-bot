@@ -347,6 +347,8 @@ async function handleTeamPublish(
     }
   }
 
+  ctx.sheetsSync?.schedule(guildId, event.id);
+
   const link = firstMessageId
     ? formatDiscordMessageLink(guildId, firstChannelId, firstMessageId)
     : null;

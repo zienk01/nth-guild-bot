@@ -190,6 +190,10 @@ async function handleSetupSheet(
     })
     .where(eq(guilds.guildId, guildId));
 
+  if (enabled) {
+    ctx.sheetsSync?.schedule(guildId);
+  }
+
   const serviceEmail = ctx.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   const shareInstruction = serviceEmail
     ? `1. Mở file Google Sheet ở link bên dưới.\n2. Bấm nút **Chia sẻ (Share)**.\n3. Thêm email Service Account sau với quyền **Người chỉnh sửa (Editor)**:\n\`${serviceEmail}\``

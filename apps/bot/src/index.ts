@@ -8,6 +8,7 @@ import { createCommandRegistry } from './commands/index.js';
 import { RuntimeDiagnostics } from './debug/runtime-state.js';
 import { registerClientReadyHandler } from './events/clientReady.js';
 import { routeInteraction } from './events/interactionCreate.js';
+import { createSheetsSyncManager } from './services/sheets-sync.service.js';
 import { startWebSyncPoller } from './services/web-sync.service.js';
 import type { BotContext } from './types.js';
 
@@ -27,6 +28,12 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
   const logger = createLogger('bot', { level: env.LOG_LEVEL });
   const dbHandle = createDb(env.DATABASE_URL);
   const diagnostics = new RuntimeDiagnostics();
+  const sheetsSync = createSheetsSyncManager({
+    db: dbHandle.db,
+    env,
+    diagnostics,
+    logger,
+  });
   const registry = createCommandRegistry();
 
   const ctx: BotContext = {
@@ -39,6 +46,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     buttonHandlers: registry.buttonHandlers,
     selectHandlers: registry.selectHandlers,
     modalHandlers: registry.modalHandlers,
+    sheetsSync,
     iconsDir: resolve(moduleDir, '../../../assets/class-icons'),
   };
 
@@ -68,6 +76,15 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
           'Failed to stop web_sync_jobs poller during shutdown',
         );
       }
+    }
+
+    try {
+      sheetsSync.stop();
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err) },
+        'Failed to stop Google Sheets sync manager during shutdown',
+      );
     }
 
     const debugServer = lifecycle.getDebugServer();
