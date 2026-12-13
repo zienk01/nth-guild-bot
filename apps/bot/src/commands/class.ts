@@ -5,7 +5,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { gameClasses } from '@nth/db';
+import { gameClasses, type GameClassRow } from '@nth/db';
 import { chunkEmbedLines, type RoleGroup } from '@nth/shared';
 import { checkInteractionTier, replyRbacDenied } from '../events/interactionCreate.js';
 import { replaceClassLogo } from '../services/emoji-sync.service.js';
@@ -24,22 +24,7 @@ const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 const ALLOWED_LOGO_CONTENT_TYPES = new Set(['image/png', 'image/webp', 'image/jpeg']);
 const MAX_LOGO_UPLOAD_BYTES = 4 * 1024 * 1024;
 
-async function handleClassList(
-  interaction: ChatInputCommandInteraction,
-  ctx: BotContext,
-): Promise<void> {
-  const guildId = interaction.guildId!;
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-  const classes = await fetchGuildClasses(ctx.db, guildId, false);
-  if (classes.length === 0) {
-    await interaction.editReply({
-      content:
-        '⚠️ Bang hội chưa có lưu phái nào. Nhờ Bang Chủ chạy `/setup init` để khởi tạo 10 lưu phái Nghịch Thủy Hàn nhé!',
-    });
-    return;
-  }
-
+export function buildClassListEmbed(classes: readonly GameClassRow[]): EmbedBuilder {
   const lines = classes.map(
     (cls) =>
       `${cls.emojiMarkup} **${cls.nameVi}** (\`${cls.code}\`) — \`${cls.roleGroup}\` — ${
@@ -62,7 +47,26 @@ async function handleClassList(
     });
   });
 
-  await interaction.editReply({ embeds: [embed] });
+  return embed;
+}
+
+async function handleClassList(
+  interaction: ChatInputCommandInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const guildId = interaction.guildId!;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const classes = await fetchGuildClasses(ctx.db, guildId, false);
+  if (classes.length === 0) {
+    await interaction.editReply({
+      content:
+        '⚠️ Bang hội chưa có lưu phái nào. Nhờ Bang Chủ chạy `/setup init` để khởi tạo 10 lưu phái Nghịch Thủy Hàn nhé!',
+    });
+    return;
+  }
+
+  await interaction.editReply({ embeds: [buildClassListEmbed(classes)] });
 }
 
 async function handleClassAdd(

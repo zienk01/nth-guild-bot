@@ -8,6 +8,8 @@ import { createCommandRegistry } from './commands/index.js';
 import { RuntimeDiagnostics } from './debug/runtime-state.js';
 import { registerClientReadyHandler } from './events/clientReady.js';
 import { routeInteraction } from './events/interactionCreate.js';
+import { handlePrefixMessage } from './events/messageCreate.js';
+import { PrefixCache } from './services/prefix.service.js';
 import { startScheduler } from './services/scheduler.service.js';
 import { createSheetsSyncManager } from './services/sheets-sync.service.js';
 import { startWebSyncPoller } from './services/web-sync.service.js';
@@ -36,6 +38,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     logger,
   });
   const registry = createCommandRegistry();
+  const prefixCache = new PrefixCache();
 
   const ctx: BotContext = {
     env,
@@ -48,6 +51,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     selectHandlers: registry.selectHandlers,
     modalHandlers: registry.modalHandlers,
     sheetsSync,
+    prefixCache,
     iconsDir: resolve(moduleDir, '../../../assets/class-icons'),
   };
 
@@ -56,6 +60,10 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
 
   client.on(Events.InteractionCreate, (interaction) => {
     void routeInteraction(interaction, ctx);
+  });
+
+  client.on(Events.MessageCreate, (message) => {
+    void handlePrefixMessage(message, ctx);
   });
 
   let webSyncPoller: { stop: () => void } | undefined;

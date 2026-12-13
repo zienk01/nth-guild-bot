@@ -25,23 +25,9 @@ const RESULT_BADGES: Record<MatchResult | 'PENDING', string> = {
   PENDING: '⏳ Chưa chốt',
 };
 
-async function handleStatsMe(
-  interaction: ChatInputCommandInteraction,
-  ctx: BotContext,
-): Promise<void> {
-  const guildId = interaction.guildId!;
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+export type MemberPersonalStatsReport = Awaited<ReturnType<typeof loadMemberPersonalStats>>;
 
-  let report;
-  try {
-    report = await loadMemberPersonalStats(ctx.db, guildId, interaction.user.id);
-  } catch (err) {
-    await interaction.editReply({
-      content: `⚠️ ${err instanceof Error ? err.message : String(err)}`,
-    });
-    return;
-  }
-
+export function buildMemberStatsEmbed(report: MemberPersonalStatsReport): EmbedBuilder {
   const ignLabel = report.ign
     ? `**${report.ign}**`
     : `<@${report.discordUserId}> *(Chưa khai báo IGN — dùng \`/profile set\`)*`;
@@ -94,7 +80,27 @@ async function handleStatsMe(
     embed.setThumbnail(report.primaryClass.logoUrl);
   }
 
-  await interaction.editReply({ embeds: [embed] });
+  return embed;
+}
+
+async function handleStatsMe(
+  interaction: ChatInputCommandInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const guildId = interaction.guildId!;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  let report;
+  try {
+    report = await loadMemberPersonalStats(ctx.db, guildId, interaction.user.id);
+  } catch (err) {
+    await interaction.editReply({
+      content: `⚠️ ${err instanceof Error ? err.message : String(err)}`,
+    });
+    return;
+  }
+
+  await interaction.editReply({ embeds: [buildMemberStatsEmbed(report)] });
 }
 
 async function handleStatsLeader(

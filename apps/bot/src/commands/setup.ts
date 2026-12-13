@@ -9,7 +9,9 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { guilds, seedGuildDefaults } from '@nth/db';
+import { DEFAULT_COMMAND_PREFIX, formatPrefixUsage } from '@nth/shared';
 import { syncDefaultApplicationEmojis } from '../services/emoji-sync.service.js';
+import { updateGuildCommandPrefix } from '../services/prefix.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
 import { BONG_NGOO_ACCENT_COLOR, fetchGuildRow, toAppEmojiManager } from './helpers.js';
 
@@ -129,6 +131,11 @@ async function handleSetupInit(
         inline: true,
       },
       {
+        name: 'Prefix gọi bot',
+        value: `\`${savedGuild?.commandPrefix ?? DEFAULT_COMMAND_PREFIX}\` *(đổi bằng \`/setup prefix\`)*`,
+        inline: true,
+      },
+      {
         name: 'Logo Lưu Phái (App Emojis)',
         value: emojiSummary,
         inline: false,
@@ -231,6 +238,55 @@ async function handleSetupSheet(
   await interaction.editReply({ embeds: [embed] });
 }
 
+async function handleSetupPrefix(
+  interaction: ChatInputCommandInteraction,
+  ctx: BotContext,
+): Promise<void> {
+  const guildId = interaction.guildId!;
+  const guildName = interaction.guild?.name ?? 'Bang Hội Nghịch Thủy Hàn';
+  const rawPrefix = interaction.options.getString('prefix', true);
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  const result = await updateGuildCommandPrefix(
+    ctx.db,
+    guildId,
+    guildName,
+    rawPrefix,
+    ctx.prefixCache,
+  );
+
+  if (!result.ok) {
+    await interaction.editReply({
+      content: `⚠️ ${result.error}`,
+    });
+    return;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(BONG_NGOO_ACCENT_COLOR)
+    .setTitle('🌸 Bổng Ngoo — Đã Cập Nhật Prefix Gọi Bot')
+    .setDescription(
+      `Prefix của **${guildName}** đã được đổi từ \`${result.previousPrefix}\` sang \`${result.prefix}\`.`,
+    )
+    .addFields(
+      {
+        name: 'Ví dụ gọi nhanh',
+        value: [
+          `• \`${result.prefix}\` — Gọi Bổng Ngoo chào`,
+          `• \`${formatPrefixUsage(result.prefix, 'help')}\` — Xem toàn bộ lệnh`,
+          `• \`${formatPrefixUsage(result.prefix, 'class')}\` — Xem 10 lưu phái`,
+          `• \`${formatPrefixUsage(result.prefix, 'event')}\` — Xem lịch Bang Chiến`,
+        ].join('\n'),
+        inline: false,
+      },
+    )
+    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Có hiệu lực ngay lập tức trên server này' })
+    .setTimestamp();
+
+  await interaction.editReply({ embeds: [embed] });
+}
+
 export const setupCommand: SlashCommandModule = {
   minTier: 'GUILD_MASTER',
   data: new SlashCommandBuilder()
@@ -289,6 +345,19 @@ export const setupCommand: SlashCommandModule = {
             .setDescription('Bật hay tạm tắt đồng bộ tự động (mặc định: bật)')
             .setRequired(false),
         ),
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('prefix')
+        .setDescription('Đổi prefix gọi nhanh Bổng Ngoo trên server (mặc định: boo)')
+        .addStringOption((opt) =>
+          opt
+            .setName('prefix')
+            .setDescription('Prefix mới (1-10 ký tự, không khoảng trắng, vd: boo, !, n!)')
+            .setMinLength(1)
+            .setMaxLength(10)
+            .setRequired(true),
+        ),
     ),
 
   async execute(interaction, ctx) {
@@ -299,6 +368,10 @@ export const setupCommand: SlashCommandModule = {
     }
     if (subcommand === 'sheet') {
       await handleSetupSheet(interaction, ctx);
+      return;
+    }
+    if (subcommand === 'prefix') {
+      await handleSetupPrefix(interaction, ctx);
       return;
     }
     await interaction.reply({

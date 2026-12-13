@@ -35,6 +35,7 @@ export const guilds = pgTable('guilds', {
   name: text('name').notNull(),
   timezone: text('timezone').notNull().default('Asia/Ho_Chi_Minh'),
   activeSeasonKey: text('active_season_key').notNull(),
+  commandPrefix: text('command_prefix').notNull().default('boo'),
   guildMasterRoleId: text('guild_master_role_id'),
   officerRoleId: text('officer_role_id'),
   memberRoleId: text('member_role_id'),

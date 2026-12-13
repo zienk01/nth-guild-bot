@@ -11,6 +11,7 @@ import type {
 import type { AppDatabase } from '@nth/db';
 import type { AppEnv, MemberTier, createLogger } from '@nth/shared';
 import type { RuntimeDiagnostics } from './debug/runtime-state.js';
+import type { PrefixCache } from './services/prefix.service.js';
 
 export type BotLogger = ReturnType<typeof createLogger>;
 
@@ -46,5 +47,6 @@ export interface BotContext {
   selectHandlers: ComponentHandler<StringSelectMenuInteraction>[];
   modalHandlers: ComponentHandler<ModalSubmitInteraction>[];
   sheetsSync?: SheetsSyncScheduler;
+  prefixCache?: PrefixCache;
   iconsDir?: string;
 }

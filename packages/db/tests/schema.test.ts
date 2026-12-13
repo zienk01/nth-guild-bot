@@ -90,6 +90,7 @@ describe('PostgreSQL 12-Table Schema', () => {
       getTableConfig(schema.guilds).columns.map((c) => [c.name, c]),
     );
     expect(guildCols.timezone.default).toBe('Asia/Ho_Chi_Minh');
+    expect(guildCols.command_prefix.default).toBe('boo');
     expect(guildCols.sheet_sync_enabled.default).toBe(false);
 
     const eventCols = Object.fromEntries(

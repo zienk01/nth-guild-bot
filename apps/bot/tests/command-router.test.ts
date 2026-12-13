@@ -1131,6 +1131,7 @@ describe('Interaction Router, RBAC Guard & Commands', () => {
       'export',
       'stats',
       'overview',
+      'help',
     ]);
     expect(put).toHaveBeenCalledWith(
       Routes.applicationGuildCommands('app-1', 'guild-99'),
