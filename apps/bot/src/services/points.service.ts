@@ -126,6 +126,15 @@ async function fetchGuildInTx(tx: DbExecutor, guildId: string): Promise<GuildRow
   return rows[0] ?? null;
 }
 
+async function lockAndFetchGuildInTx(tx: DbExecutor, guildId: string): Promise<GuildRow | null> {
+  const query = tx.select().from(guilds).where(eq(guilds.guildId, guildId));
+  const rows =
+    typeof (query as { for?: unknown }).for === 'function'
+      ? await (query as unknown as { for: (mode: 'update') => Promise<GuildRow[]> }).for('update')
+      : await query;
+  return rows[0] ?? null;
+}
+
 async function lockAndFetchEventInTx(
   tx: DbExecutor,
   guildId: string,
@@ -481,7 +490,7 @@ export async function adjustMemberPoints(
       : -Math.abs(input.deltaPoints);
 
   return db.transaction(async (tx) => {
-    const guild = await fetchGuildInTx(tx, input.guildId);
+    const guild = await lockAndFetchGuildInTx(tx, input.guildId);
     if (!guild) {
       throw new Error('Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước!');
     }
@@ -539,7 +548,7 @@ export async function rolloverSeason(
   }
 
   return db.transaction(async (tx) => {
-    const guild = await fetchGuildInTx(tx, input.guildId);
+    const guild = await lockAndFetchGuildInTx(tx, input.guildId);
     if (!guild) {
       throw new Error('Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước!');
     }
@@ -721,7 +730,7 @@ export async function updateGuildPointRules(
   patch: Partial<PointRules>,
 ): Promise<PointRules> {
   return db.transaction(async (tx) => {
-    const guild = await fetchGuildInTx(tx, guildId);
+    const guild = await lockAndFetchGuildInTx(tx, guildId);
     if (!guild) {
       throw new Error('Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước!');
     }

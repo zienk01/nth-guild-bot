@@ -24,8 +24,10 @@ import {
   applyNoShowPenalties,
   collectEventVoiceMembers,
   executeVoiceCheckin,
+  getMemberPointHistory,
   getSeasonLeaderboard,
   rolloverSeason,
+  updateGuildPointRules,
 } from '../src/services/points.service.js';
 import type { BotContext } from '../src/types.js';
 
@@ -88,6 +90,7 @@ interface MockPointsDbState {
 
 function makeMockPointsDb(initial: Partial<MockPointsDbState> = {}) {
   let seq = 1;
+  const forCalls: Array<{ table: unknown; mode: string | undefined }> = [];
   let state: MockPointsDbState = {
     guildRows: initial.guildRows ?? [
       {
@@ -227,13 +230,16 @@ function makeMockPointsDb(initial: Partial<MockPointsDbState> = {}) {
         const makeQueryResult = (filtered: Array<Record<string, unknown>>) => {
           const promise = Promise.resolve(filtered) as Promise<typeof filtered> & {
             limit: (n: number) => Promise<typeof filtered>;
-            for: () => Promise<typeof filtered>;
+            for: (mode?: string) => Promise<typeof filtered>;
             orderBy: (...args: unknown[]) => Promise<typeof filtered> & {
               limit: (n: number) => Promise<typeof filtered>;
             };
           };
           promise.limit = vi.fn(async (n: number) => filtered.slice(0, n));
-          promise.for = vi.fn(async () => filtered);
+          promise.for = vi.fn(async (mode?: string) => {
+            forCalls.push({ table, mode });
+            return filtered;
+          });
           promise.orderBy = vi.fn((...orderArgs: unknown[]) => {
             const sorted = sortRows(filtered, orderArgs);
             const ordered = Promise.resolve(sorted) as Promise<typeof sorted> & {
@@ -367,7 +373,7 @@ function makeMockPointsDb(initial: Partial<MockPointsDbState> = {}) {
     }),
   };
 
-  return { db, getState: () => state };
+  return { db, getState: () => state, getForCalls: () => [...forCalls] };
 }
 
 function makeMember(roleIds: string[] = ['member-role'], options: { isAdmin?: boolean } = {}) {
@@ -384,7 +390,7 @@ function makeMember(roleIds: string[] = ['member-role'], options: { isAdmin?: bo
 }
 
 function makeContext(initial: Partial<MockPointsDbState> = {}) {
-  const { db, getState } = makeMockPointsDb(initial);
+  const { db, getState, getForCalls } = makeMockPointsDb(initial);
   const registry = createCommandRegistry();
   const sheetsSync = {
     schedule: vi.fn(),
@@ -404,7 +410,7 @@ function makeContext(initial: Partial<MockPointsDbState> = {}) {
     sheetsSync,
   };
 
-  return { ctx, db, getState, sheetsSync, registry };
+  return { ctx, db, getState, getForCalls, sheetsSync, registry };
 }
 
 function makeSlashInteraction(overrides: Record<string, unknown> = {}) {
@@ -1268,5 +1274,34 @@ describe('Points Service, Multi-Room Voice Check-in & /points Command', () => {
     expect(serialized).toContain('Entry_20');
     expect(serialized).toContain('Entry_06');
     expect(serialized).not.toContain('Entry_05');
+  });
+
+  it('acquires FOR UPDATE lock on guilds in adjustMemberPoints, updateGuildPointRules, and rolloverSeason', async () => {
+    const { ctx, getForCalls } = makeContext();
+
+    await adjustMemberPoints(ctx.db, {
+      guildId: 'g1',
+      discordUserId: 'u-lock-1',
+      deltaPoints: 5,
+      category: 'BONUS',
+      reason: 'Lock check',
+      grantedBy: 'off-1',
+    });
+    expect(getForCalls().filter((c) => c.table === guilds && c.mode === 'update')).toHaveLength(1);
+
+    await updateGuildPointRules(ctx.db, 'g1', { bangChien: 12 });
+    expect(getForCalls().filter((c) => c.table === guilds && c.mode === 'update')).toHaveLength(2);
+
+    await rolloverSeason(ctx.db, {
+      guildId: 'g1',
+      newSeasonKey: '2027-03',
+      resetBalance: false,
+      guildMasterId: 'gm-1',
+    });
+    expect(getForCalls().filter((c) => c.table === guilds && c.mode === 'update')).toHaveLength(3);
+
+    await getSeasonLeaderboard(ctx.db, 'g1');
+    await getMemberPointHistory(ctx.db, 'g1', 'u-lock-1');
+    expect(getForCalls().filter((c) => c.table === guilds)).toHaveLength(3);
   });
 });
