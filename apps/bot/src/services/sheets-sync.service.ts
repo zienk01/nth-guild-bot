@@ -63,7 +63,10 @@ export interface GoogleSheetsApiLike {
 
 export interface SheetsSyncManagerOptions {
   debounceMs?: number;
-  performSync: (guildId: string, eventIds: Set<string>) => Promise<void>;
+  performSync: (
+    guildId: string,
+    eventIds: Set<string>,
+  ) => Promise<void | { skipped?: boolean }>;
   diagnostics?: RuntimeDiagnostics;
   logger?: BotLogger;
   enabled?: boolean;
@@ -205,23 +208,6 @@ export function buildEventTabName(event: { id: string; startAt: Date | string })
   return `Tran_${dd}-${mm}_${shortId}`;
 }
 
-function sanitizeSheetCellValue(value: string | number | boolean): string | number | boolean {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  // Prevent Google Sheets USER_ENTERED formula evaluation on untrusted leading characters.
-  if (/^[=+\-@\t\r]/.test(value)) {
-    return `'${value}`;
-  }
-  return value;
-}
-
-function sanitizeSheetRows(
-  rows: ReadonlyArray<ReadonlyArray<string | number | boolean>>,
-): Array<Array<string | number | boolean>> {
-  return rows.map((row) => row.map(sanitizeSheetCellValue));
-}
-
 function formatA1Range(tabName: string, range: string): string {
   const escaped = tabName.replace(/'/g, "''");
   return `'${escaped}'!${range}`;
@@ -278,7 +264,10 @@ interface GuildSyncState {
  */
 export class SheetsSyncManager implements SheetsSyncScheduler {
   private readonly debounceMs: number;
-  private readonly performSync: (guildId: string, eventIds: Set<string>) => Promise<void>;
+  private readonly performSync: (
+    guildId: string,
+    eventIds: Set<string>,
+  ) => Promise<void | { skipped?: boolean }>;
   private readonly diagnostics?: RuntimeDiagnostics;
   private readonly logger?: BotLogger;
   private readonly enabled: boolean;
@@ -409,12 +398,14 @@ export class SheetsSyncManager implements SheetsSyncScheduler {
         this.updatePendingDiagnostics();
 
         try {
-          await this.performSync(guildId, batchEventIds);
+          const syncResult = await this.performSync(guildId, batchEventIds);
+          const wasSkipped = Boolean(
+            syncResult && typeof syncResult === 'object' && syncResult.skipped,
+          );
           this.diagnostics?.setSheetsStatus({
             enabled: this.enabled,
             pendingGuilds: this.countPendingGuilds(),
-            lastSyncAt: new Date().toISOString(),
-            lastError: null,
+            ...(wasSkipped ? {} : { lastSyncAt: new Date().toISOString(), lastError: null }),
           });
         } catch (err) {
           const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
@@ -573,23 +564,23 @@ export async function syncGuildToGoogleSheets(params: {
   const valueRanges: Array<{ range: string; values: Array<Array<string | number | boolean>> }> = [
     {
       range: formatA1Range('Tong_Quan_Bang', 'A1'),
-      values: sanitizeSheetRows(buildOverviewSheetRows(snapshot)),
+      values: buildOverviewSheetRows(snapshot),
     },
     {
       range: formatA1Range('Bang_Tich_Diem', 'A1'),
-      values: sanitizeSheetRows(buildLeaderboardSheetRows(snapshot)),
+      values: buildLeaderboardSheetRows(snapshot),
     },
     {
       range: formatA1Range('Doi_Hinh_Chinh', 'A1'),
-      values: sanitizeSheetRows(buildEventRosterSheetRows(snapshot.mainEvent)),
+      values: buildEventRosterSheetRows(snapshot.mainEvent),
     },
     {
       range: formatA1Range('Lich_Su_Giao_Dich', 'A1'),
-      values: sanitizeSheetRows(buildLedgerSheetRows(snapshot)),
+      values: buildLedgerSheetRows(snapshot),
     },
     ...perEventTabs.map((evtTab) => ({
       range: formatA1Range(evtTab.tabName, 'A1'),
-      values: sanitizeSheetRows(buildEventRosterSheetRows(evtTab)),
+      values: buildEventRosterSheetRows(evtTab),
     })),
   ];
 
@@ -608,7 +599,7 @@ export async function syncGuildToGoogleSheets(params: {
     params.sheetsApi.spreadsheets.values.batchUpdate({
       spreadsheetId,
       requestBody: {
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: valueRanges,
       },
     }),
@@ -633,15 +624,15 @@ export function createSheetsSyncManager(options: {
   diagnostics: RuntimeDiagnostics;
   logger: BotLogger;
   debounceMs?: number;
+  sheetsApi?: GoogleSheetsApiLike;
 }): SheetsSyncManager {
   const email = options.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim();
   const privateKey = options.env.GOOGLE_PRIVATE_KEY?.trim();
-  const hasCredentials = Boolean(email && privateKey);
+  const hasCredentials = Boolean(options.sheetsApi || (email && privateKey));
 
   const sheetsApi =
-    hasCredentials && email && privateKey
-      ? createGoogleSheetsClient(email, privateKey)
-      : null;
+    options.sheetsApi ??
+    (hasCredentials && email && privateKey ? createGoogleSheetsClient(email, privateKey) : null);
 
   return new SheetsSyncManager({
     debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
@@ -670,6 +661,7 @@ export function createSheetsSyncManager(options: {
           'Synced guild snapshot to Google Sheets',
         );
       }
+      return res;
     },
   });
 }

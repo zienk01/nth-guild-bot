@@ -19,6 +19,7 @@ import { createCommandRegistry } from '../src/commands/index.js';
 import {
   buildEventTabName,
   callWithBackoff,
+  createSheetsSyncManager,
   resolveMainSheetEvent,
   SheetsSyncManager,
   syncGuildToGoogleSheets,
@@ -1218,5 +1219,187 @@ describe('Google Sheets Debounced Sync & Excel Export', () => {
     expect(wb.getWorksheet('Lich_Su_Giao_Dich')!.getRow(2).values).toEqual(
       expect.arrayContaining(['2026-11', 20]),
     );
+  });
+
+  it('writes with valueInputOption RAW and preserves exact 18-digit Discord snowflake IDs, YYYY-MM season keys, and unmutated strings', async () => {
+    const snowflakeUser = '123456789012345678';
+    const snowflakeOfficer = '987654321098765432';
+    const { db } = makeMockExportDb({
+      profileRows: [
+        {
+          id: 'p-sf',
+          guildId: 'g1',
+          discordUserId: snowflakeUser,
+          ign: '=BổngNgoo',
+          primaryClassId: 'cls-tv',
+          secondaryClassId: null,
+          combatPower: 205_000,
+          updatedAt: new Date(),
+        },
+      ],
+      eventRows: [
+        {
+          id: 'evt-raw-1111-2222-3333-444444444444',
+          guildId: 'g1',
+          eventType: 'BANG_CHIEN_60',
+          title: 'Bang Chiến Tuần RAW',
+          opponentName: null,
+          matchResult: 'PENDING',
+          startAt: new Date('2026-12-20T13:00:00.000Z'),
+          maxPlayers: 60,
+          partySize: 6,
+          pinnedToMainSheet: false,
+          status: 'OPEN',
+        },
+      ],
+      signupRows: [
+        {
+          id: 's-sf',
+          eventId: 'evt-raw-1111-2222-3333-444444444444',
+          discordUserId: snowflakeUser,
+          classId: 'cls-tv',
+          status: 'CONFIRMED',
+          attendanceStatus: 'PENDING',
+          note: null,
+          combatPowerSnapshot: 205_000,
+          signedAt: new Date('2026-12-12T10:00:00.000Z'),
+        },
+      ],
+      ledgerRows: [
+        {
+          id: 'l-sf',
+          guildId: 'g1',
+          discordUserId: snowflakeUser,
+          eventId: 'evt-raw-1111-2222-3333-444444444444',
+          seasonKey: '2026-12',
+          deltaPoints: 10,
+          category: 'BANG_CHIEN',
+          reason: '+10 MVP',
+          grantedBy: snowflakeOfficer,
+          createdAt: new Date('2026-12-12T12:00:00.000Z'),
+        },
+      ],
+    });
+
+    const valuesBatchUpdate = vi.fn(async () => ({ data: {} }));
+    const fakeSheetsApi: GoogleSheetsApiLike = {
+      spreadsheets: {
+        get: vi.fn(async () => ({
+          data: {
+            sheets: [
+              { properties: { sheetId: 1, title: 'Tong_Quan_Bang' } },
+              { properties: { sheetId: 2, title: 'Bang_Tich_Diem' } },
+              { properties: { sheetId: 3, title: 'Doi_Hinh_Chinh' } },
+              { properties: { sheetId: 4, title: 'Lich_Su_Giao_Dich' } },
+              { properties: { sheetId: 5, title: 'Tran_20-12_evt-ra' } },
+            ],
+          },
+        })),
+        batchUpdate: vi.fn(async () => ({ data: {} })),
+        values: {
+          batchClear: vi.fn(async () => ({ data: {} })),
+          batchUpdate: valuesBatchUpdate,
+        },
+      },
+    };
+
+    await syncGuildToGoogleSheets({
+      db: db as never,
+      guildId: 'g1',
+      sheetsApi: fakeSheetsApi,
+    });
+
+    expect(valuesBatchUpdate).toHaveBeenCalledTimes(1);
+    const requestBody = (
+      valuesBatchUpdate.mock.calls[0]?.[0] as {
+        requestBody: {
+          valueInputOption: string;
+          data: Array<{ range: string; values: Array<Array<string | number | boolean>> }>;
+        };
+      }
+    ).requestBody;
+
+    expect(requestBody.valueInputOption).toBe('RAW');
+
+    const bangTichDiem = requestBody.data.find((d) => d.range.startsWith("'Bang_Tich_Diem'!"))!;
+    expect(bangTichDiem.values[1]).toEqual(
+      expect.arrayContaining(['=BổngNgoo', snowflakeUser, 10]),
+    );
+
+    const doiHinhChinh = requestBody.data.find((d) => d.range.startsWith("'Doi_Hinh_Chinh'!"))!;
+    expect(doiHinhChinh.values[1]).toEqual(
+      expect.arrayContaining(['=BổngNgoo', snowflakeUser]),
+    );
+
+    const lichSu = requestBody.data.find((d) => d.range.startsWith("'Lich_Su_Giao_Dich'!"))!;
+    expect(lichSu.values[1]).toEqual(
+      expect.arrayContaining(['2026-12', '=BổngNgoo', snowflakeUser, 10, '+10 MVP', snowflakeOfficer]),
+    );
+  });
+
+  it('does not update diagnostics.sheets.lastSyncAt when sync is skipped', async () => {
+    const diagnostics = new RuntimeDiagnostics();
+    let skipNext = true;
+    const mgr = new SheetsSyncManager({
+      debounceMs: 4000,
+      diagnostics,
+      performSync: vi.fn(async () => ({ skipped: skipNext })),
+    });
+
+    await mgr.flushNow('g1');
+    expect(diagnostics.snapshot().subsystems.sheets.lastSyncAt).toBeNull();
+
+    // After a real non-skipped sync succeeds, a subsequent skipped pass preserves existing lastSyncAt
+    skipNext = false;
+    await mgr.flushNow('g1');
+    const syncedAt = diagnostics.snapshot().subsystems.sheets.lastSyncAt;
+    expect(syncedAt).not.toBeNull();
+
+    skipNext = true;
+    await new Promise((r) => setTimeout(r, 15));
+    await mgr.flushNow('g1');
+    expect(diagnostics.snapshot().subsystems.sheets.lastSyncAt).toBe(syncedAt);
+    mgr.stop();
+
+    // End-to-end check with createSheetsSyncManager when guild has sheetSyncEnabled: false
+    const disabledDiagnostics = new RuntimeDiagnostics();
+    const { db } = makeMockExportDb({
+      guildRows: [
+        {
+          guildId: 'g-disabled',
+          name: 'Bang Tắt Sync',
+          timezone: 'Asia/Ho_Chi_Minh',
+          activeSeasonKey: '2026-12',
+          guildMasterRoleId: null,
+          officerRoleId: null,
+          memberRoleId: null,
+          defaultEventChannelId: null,
+          welcomeChannelId: null,
+          pointRules: { bangChien: 10, scrim: 5, bench: 5, excused: 0, noShow: -5 },
+          googleSheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+          sheetSyncEnabled: false,
+          createdAt: new Date(),
+        },
+      ],
+    });
+    const fakeSheetsApi: GoogleSheetsApiLike = {
+      spreadsheets: {
+        get: vi.fn(),
+        batchUpdate: vi.fn(),
+        values: { batchUpdate: vi.fn() },
+      },
+    };
+    const runtimeMgr = createSheetsSyncManager({
+      db: db as never,
+      env: makeTestEnv(),
+      diagnostics: disabledDiagnostics,
+      logger: createLogger('skip-sync-test', { writeToFile: false, level: 'debug' }),
+      sheetsApi: fakeSheetsApi,
+    });
+
+    await runtimeMgr.flushNow('g-disabled');
+    expect(fakeSheetsApi.spreadsheets.get).not.toHaveBeenCalled();
+    expect(disabledDiagnostics.snapshot().subsystems.sheets.lastSyncAt).toBeNull();
+    runtimeMgr.stop();
   });
 });

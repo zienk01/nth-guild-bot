@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     sheets.spreadsheets.values.batchUpdate({
       spreadsheetId,
       requestBody: {
-        valueInputOption: 'USER_ENTERED',
+        valueInputOption: 'RAW',
         data: [
           {
             range: `'${SMOKE_TAB_NAME}'!A1:D2`,
