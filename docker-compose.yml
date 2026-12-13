@@ -1,0 +1,41 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: apps/bot/Dockerfile
+    container_name: nth-guild-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Ho_Chi_Minh
+      DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
+      DEBUG_HTTP_HOST: 127.0.0.1
+      DEBUG_HTTP_PORT: "3099"
+    volumes:
+      - bot_logs:/app/logs
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: nth-guild-postgres
+    profiles:
+      - local-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nth_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-nth_guild}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nth} -d ${POSTGRES_DB:-nth_guild}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  bot_logs:
+  postgres_data:

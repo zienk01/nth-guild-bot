@@ -86,6 +86,76 @@ const VIETNAM_DATE_REGEX = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s+(\d{1,2}):(\d{
 const MAX_EMBED_JSON_CHARS = 5950;
 const MAX_FIELD_LINE_CHARS = 900;
 const MAX_MESSAGE_EMBED_TEXT_CHARS = 5850;
+export const MAX_DISCORD_ALLOWED_MENTION_USERS = 100;
+
+/**
+ * Extract unique Discord user IDs referenced via `<@userId>` in a message body.
+ */
+export function extractMentionedUserIds(content: string): string[] {
+  const ids = new Set<string>();
+  for (const match of content.matchAll(/<@([a-zA-Z0-9_-]+)>/g)) {
+    if (match[1]) {
+      ids.add(match[1]);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Pack reminder mention sections into Discord-safe message chunks (`<= 2000` chars and `<= 100` mentions).
+ */
+export function packReminderSections(
+  header: string,
+  sections: ReadonlyArray<{ heading: string; mentions: readonly string[] }>,
+  maxLen = 1900,
+  maxMentions = MAX_DISCORD_ALLOWED_MENTION_USERS,
+): string[] {
+  const nonEmpty = sections.filter((s) => s.mentions.length > 0);
+  if (nonEmpty.length === 0) {
+    return [header];
+  }
+
+  const messages: string[] = [];
+  let current = header;
+  let currentMentions = 0;
+
+  const pushCurrent = () => {
+    if (current.trim().length > 0) {
+      messages.push(current);
+      current = '';
+      currentMentions = 0;
+    }
+  };
+
+  for (const section of nonEmpty) {
+    const prefix = current.length > 0 ? `\n${section.heading}\n` : `${section.heading}\n`;
+    if (
+      currentMentions >= maxMentions ||
+      current.length + prefix.length + section.mentions[0]!.length > maxLen
+    ) {
+      pushCurrent();
+      current = `${section.heading}\n`;
+    } else {
+      current += prefix;
+    }
+
+    for (const mention of section.mentions) {
+      const sep = current.endsWith('\n') || current.length === 0 ? '' : ' ';
+      const candidate = `${current}${sep}${mention}`;
+      if (currentMentions < maxMentions && candidate.length <= maxLen) {
+        current = candidate;
+        currentMentions += 1;
+      } else {
+        pushCurrent();
+        current = mention;
+        currentMentions = 1;
+      }
+    }
+  }
+
+  pushCurrent();
+  return messages;
+}
 
 const DEFAULT_MAX_PLAYERS_BY_TYPE: Record<EventType, number> = {
   BANG_CHIEN_60: 60,

@@ -25,10 +25,12 @@ import {
 import {
   buildSignupActionRow,
   createGuildEvent,
+  extractMentionedUserIds,
   formatDiscordMessageLink,
   getDefaultMaxPlayers,
   getEventTypeLabel,
   getMatchResultLabel,
+  packReminderSections,
   parseVietnamDateTime,
   refreshEventMessage,
   renderEventRosterEmbeds,
@@ -86,71 +88,6 @@ async function resolveTargetEventChannel(
 function isValidCronInput(raw: string): boolean {
   const parts = raw.trim().split(/\s+/);
   return parts.length === 5 || parts.length === 6;
-}
-
-const MAX_DISCORD_ALLOWED_MENTION_USERS = 100;
-
-function extractMentionedUserIds(content: string): string[] {
-  const ids = new Set<string>();
-  for (const match of content.matchAll(/<@([a-zA-Z0-9_-]+)>/g)) {
-    if (match[1]) {
-      ids.add(match[1]);
-    }
-  }
-  return [...ids];
-}
-
-function packReminderSections(
-  header: string,
-  sections: ReadonlyArray<{ heading: string; mentions: readonly string[] }>,
-  maxLen = 1900,
-  maxMentions = MAX_DISCORD_ALLOWED_MENTION_USERS,
-): string[] {
-  const nonEmpty = sections.filter((s) => s.mentions.length > 0);
-  if (nonEmpty.length === 0) {
-    return [header];
-  }
-
-  const messages: string[] = [];
-  let current = header;
-  let currentMentions = 0;
-
-  const pushCurrent = () => {
-    if (current.trim().length > 0) {
-      messages.push(current);
-      current = '';
-      currentMentions = 0;
-    }
-  };
-
-  for (const section of nonEmpty) {
-    const prefix = current.length > 0 ? `\n${section.heading}\n` : `${section.heading}\n`;
-    if (
-      currentMentions >= maxMentions ||
-      current.length + prefix.length + section.mentions[0]!.length > maxLen
-    ) {
-      pushCurrent();
-      current = `${section.heading}\n`;
-    } else {
-      current += prefix;
-    }
-
-    for (const mention of section.mentions) {
-      const sep = current.endsWith('\n') || current.length === 0 ? '' : ' ';
-      const candidate = `${current}${sep}${mention}`;
-      if (currentMentions < maxMentions && candidate.length <= maxLen) {
-        current = candidate;
-        currentMentions += 1;
-      } else {
-        pushCurrent();
-        current = mention;
-        currentMentions = 1;
-      }
-    }
-  }
-
-  pushCurrent();
-  return messages;
 }
 
 async function handleEventCreate(

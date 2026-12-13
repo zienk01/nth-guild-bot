@@ -8,6 +8,7 @@ import { createCommandRegistry } from './commands/index.js';
 import { RuntimeDiagnostics } from './debug/runtime-state.js';
 import { registerClientReadyHandler } from './events/clientReady.js';
 import { routeInteraction } from './events/interactionCreate.js';
+import { startScheduler } from './services/scheduler.service.js';
 import { createSheetsSyncManager } from './services/sheets-sync.service.js';
 import { startWebSyncPoller } from './services/web-sync.service.js';
 import type { BotContext } from './types.js';
@@ -58,6 +59,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
   });
 
   let webSyncPoller: { stop: () => void } | undefined;
+  let scheduler: { stop: () => void } | undefined;
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) {
@@ -66,6 +68,17 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
     shuttingDown = true;
     logger.info({ signal }, 'Shutting down Bổng Ngoo gracefully');
     diagnostics.setGatewayStatus({ connected: false });
+
+    if (scheduler) {
+      try {
+        scheduler.stop();
+      } catch (err) {
+        logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          'Failed to stop Asia/Ho_Chi_Minh scheduler during shutdown',
+        );
+      }
+    }
 
     if (webSyncPoller) {
       try {
@@ -132,6 +145,7 @@ export async function startBot(): Promise<{ shutdown: (signal: string) => Promis
   try {
     await client.login(env.DISCORD_TOKEN);
     webSyncPoller = startWebSyncPoller(ctx, client);
+    scheduler = startScheduler(ctx, client);
   } catch (err) {
     process.off('SIGINT', handleSignal);
     process.off('SIGTERM', handleSignal);

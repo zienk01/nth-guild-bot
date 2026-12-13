@@ -12,6 +12,7 @@
   "dependencies": {
     "@nth/db": "*",
     "@nth/shared": "*",
+    "croner": "^11.1.0",
     "discord.js": "^14.28.1",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",

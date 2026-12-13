@@ -1,6 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { ApplicationEmojiManager, AutocompleteInteraction } from 'discord.js';
-import { gameClasses, guilds, type AppDatabase, type GameClassRow, type GuildRow } from '@nth/db';
+import {
+  events,
+  gameClasses,
+  guilds,
+  type AppDatabase,
+  type GameClassRow,
+  type GuildRow,
+} from '@nth/db';
 import type { AppEmojiManagerLike } from '../services/emoji-sync.service.js';
 
 export const BONG_NGOO_ACCENT_COLOR = 0xec4899;
@@ -115,6 +122,48 @@ export async function respondClassAutocomplete(
     filtered.slice(0, 25).map((cls) => ({
       name: `${cls.nameVi} (${cls.code}) — ${cls.roleGroup}`.slice(0, 100),
       value: cls.code,
+    })),
+  );
+}
+
+/**
+ * Respond to an autocomplete interaction with up to 25 non-cancelled guild events.
+ */
+export async function respondEventAutocomplete(
+  interaction: AutocompleteInteraction,
+  db: AppDatabase,
+): Promise<void> {
+  if (!interaction.guildId) {
+    await interaction.respond([]);
+    return;
+  }
+
+  const focused = interaction.options.getFocused(true);
+  const queryText = String(focused.value ?? '').trim().toLowerCase();
+
+  const query = db
+    .select()
+    .from(events)
+    .where(eq(events.guildId, interaction.guildId));
+  const allEvents =
+    typeof (query as { orderBy?: unknown }).orderBy === 'function'
+      ? await query.orderBy(asc(events.startAt))
+      : await query;
+
+  const filtered = allEvents.filter((evt) => {
+    if (evt.status === 'CANCELLED') return false;
+    if (!queryText) return true;
+    return (
+      evt.title.toLowerCase().includes(queryText) ||
+      evt.id.toLowerCase().includes(queryText) ||
+      (evt.opponentName?.toLowerCase().includes(queryText) ?? false)
+    );
+  });
+
+  await interaction.respond(
+    filtered.slice(0, 25).map((evt) => ({
+      name: `[${evt.status}] ${evt.title} (${evt.id.slice(0, 8)})`.slice(0, 100),
+      value: evt.id,
     })),
   );
 }
