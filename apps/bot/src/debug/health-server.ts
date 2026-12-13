@@ -1,15 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createLogger, getRecentLogs } from '@nth/shared';
+import type { BotLogger } from '../types.js';
 import type { RuntimeDiagnostics } from './runtime-state.js';
 
 const ALLOWED_LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
-const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
-const log = createLogger('debug-http', { writeToFile: !isTestEnv });
 
 export interface DebugServerOptions {
   host: string;
   port: number;
   dbPing?: () => Promise<number>;
+  logger?: BotLogger;
 }
 
 export interface DebugServerHandle {
@@ -40,7 +40,8 @@ function parseLimit(rawLimit: string | null): number | undefined {
 async function handleHealth(
   res: ServerResponse,
   diagnostics: RuntimeDiagnostics,
-  dbPing?: () => Promise<number>,
+  dbPing: (() => Promise<number>) | undefined,
+  log: BotLogger,
 ): Promise<void> {
   let dbLatencyMs: number | null = null;
   let dbOk = false;
@@ -116,6 +117,13 @@ export async function startDebugServer(
     );
   }
 
+  const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+  const log = options.logger
+    ? typeof options.logger.child === 'function'
+      ? options.logger.child({ module: 'debug-http' })
+      : options.logger
+    : createLogger('debug-http', { writeToFile: !isTestEnv });
+
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       if (req.method !== 'GET') {
@@ -125,7 +133,7 @@ export async function startDebugServer(
 
       const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
       if (requestUrl.pathname === '/health') {
-        await handleHealth(res, diagnostics, options.dbPing);
+        await handleHealth(res, diagnostics, options.dbPing, log);
         return;
       }
       if (requestUrl.pathname === '/debug/status') {

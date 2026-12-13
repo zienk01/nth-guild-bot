@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -171,5 +171,44 @@ describe('structured logger & ring buffer', () => {
     expect(errorLines).toHaveLength(1);
     expect(errorLines[0].correlationId).toBe('f-2');
     expect(errorLines[0].module).toBe('file-sink');
+  });
+
+  it('degrades safely to ring buffer without throwing when logDir cannot be created', () => {
+    clearRecentLogs();
+    const dir = mkdtempSync(join(tmpdir(), 'nth-logs-blocked-dir-'));
+    tempDirs.push(dir);
+    const blockingFile = join(dir, 'not-a-directory');
+    writeFileSync(blockingFile, 'occupied', 'utf8');
+
+    const log = createLogger('unwritable-dir', { logDir: blockingFile, writeToFile: true });
+    expect(() => {
+      log.info({ correlationId: 'u-1' }, 'still captured in ring buffer');
+      log.error({ correlationId: 'u-2' }, 'error still captured in ring buffer');
+    }).not.toThrow();
+
+    const entries = getRecentLogs({ limit: 10 });
+    expect(entries).toHaveLength(2);
+    expect(entries[0].msg).toBe('still captured in ring buffer');
+    expect(entries[1].msg).toBe('error still captured in ring buffer');
+  });
+
+  it('degrades safely to ring buffer without throwing when appendFileSync fails on target log file', () => {
+    clearRecentLogs();
+    const dir = mkdtempSync(join(tmpdir(), 'nth-logs-blocked-file-'));
+    tempDirs.push(dir);
+    const logDir = join(dir, 'logs');
+    mkdirSync(join(logDir, 'bot.ndjson'), { recursive: true });
+    mkdirSync(join(logDir, 'error.ndjson'), { recursive: true });
+
+    const log = createLogger('unwritable-file', { logDir, writeToFile: true });
+    expect(() => {
+      log.info({ correlationId: 'f-blocked-1' }, 'ring buffer info survives');
+      log.error({ correlationId: 'f-blocked-2' }, 'ring buffer error survives');
+    }).not.toThrow();
+
+    const entries = getRecentLogs({ limit: 10 });
+    expect(entries).toHaveLength(2);
+    expect(entries[0].correlationId).toBe('f-blocked-1');
+    expect(entries[1].correlationId).toBe('f-blocked-2');
   });
 });

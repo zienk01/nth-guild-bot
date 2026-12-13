@@ -341,7 +341,31 @@ function makeMockAnalyticsDb(initial: Partial<MockAnalyticsDbState> = {}) {
         }),
       })),
     })),
-    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(db)),
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
+      const snapshot: MockAnalyticsDbState = {
+        guildRows: state.guildRows.map((r) => ({ ...r })),
+        classRows: state.classRows.map((r) => ({ ...r })),
+        profileRows: state.profileRows.map((r) => ({ ...r })),
+        eventRows: state.eventRows.map((r) => ({ ...r })),
+        signupRows: state.signupRows.map((r) => ({ ...r })),
+        squadRows: state.squadRows.map((r) => ({ ...r })),
+        assignmentRows: state.assignmentRows.map((r) => ({ ...r })),
+        ledgerRows: state.ledgerRows.map((r) => ({ ...r })),
+      };
+      try {
+        return await fn(db);
+      } catch (err) {
+        state.guildRows.splice(0, state.guildRows.length, ...snapshot.guildRows);
+        state.classRows.splice(0, state.classRows.length, ...snapshot.classRows);
+        state.profileRows.splice(0, state.profileRows.length, ...snapshot.profileRows);
+        state.eventRows.splice(0, state.eventRows.length, ...snapshot.eventRows);
+        state.signupRows.splice(0, state.signupRows.length, ...snapshot.signupRows);
+        state.squadRows.splice(0, state.squadRows.length, ...snapshot.squadRows);
+        state.assignmentRows.splice(0, state.assignmentRows.length, ...snapshot.assignmentRows);
+        state.ledgerRows.splice(0, state.ledgerRows.length, ...snapshot.ledgerRows);
+        throw err;
+      }
+    }),
   };
 
   return { db, state };
@@ -1141,5 +1165,289 @@ describe('Analytics Service, /stats, /overview & UTC+7 Scheduler', () => {
     expect(combined).toContain('TopLeaderDaiHiep_10');
     expect(combined).toContain(customEmoji);
     expect(combined).toContain('2 thành viên khác');
+  });
+
+  it('batches /overview embeds across editReply and ephemeral followUp when combined embeds exceed 5850 chars so every message stays under 6000', async () => {
+    const now = new Date();
+    const sixteenClasses = Array.from({ length: 16 }, (_, idx) => {
+      const idNum = String(idx + 1).padStart(2, '0');
+      const emojiId = `1234567890123456${idNum}`;
+      return {
+        id: `cls-ov-${idNum}`,
+        guildId: 'g1',
+        code: `class_${idNum}`,
+        nameVi: `Lưu Phái Tuyệt Đỉnh Hoàng Kim Giang Hồ Thứ ${idNum}`,
+        roleGroup: idx === 0 ? 'HEALER' : idx === 1 ? 'TANK' : 'RANGED_DPS',
+        appEmojiId: emojiId,
+        emojiMarkup: `<:nth_class_long_${idNum}:${emojiId}>`,
+        logoUrl: `https://cdn.discordapp.com/emojis/${emojiId}.png`,
+        colorHex: '#EC4899',
+        sortOrder: idx + 1,
+        isActive: true,
+      };
+    });
+
+    const completedEvents = Array.from({ length: 6 }, (_, i) => {
+      const idx = i + 1;
+      return makeEventRow({
+        id: `evt-batch-${idx}`,
+        title: `Đại Chiến Bang Hội Tuần Thứ ${idx}`,
+        matchResult: idx % 2 === 0 ? 'LOSS' : 'WIN',
+        status: 'COMPLETED',
+        startAt: new Date(now.getTime() - (7 - idx) * 7 * 24 * 60 * 60 * 1000),
+      });
+    });
+
+    const leaders = Array.from({ length: 10 }, (_, idx) => {
+      const idNum = String(idx + 1).padStart(2, '0');
+      return {
+        discordUserId: `3000000000000000${idNum}`,
+        ign: `DaiHiepTopBangHoi_${idNum}_SieuCapVoDichThienHaDeNhatCaoThuVoLam`,
+        classId: `cls-ov-${idNum}`,
+        combatPower: 250_000 - idx * 1000,
+      };
+    });
+
+    const dormants = Array.from({ length: 16 }, (_, idx) => {
+      const idNum = String(idx + 1).padStart(2, '0');
+      return {
+        discordUserId: `4000000000000000${idNum}`,
+        ign: `NguDongLauNamTrongBang_${idNum}_CanNhacNhoThamGiaBangChienHangTuan`,
+        classId: `cls-ov-${idNum}`,
+        combatPower: 140_000 - idx * 500,
+      };
+    });
+
+    const profileRows = [...leaders, ...dormants].map((m, idx) => ({
+      id: `prof-batch-${idx}`,
+      guildId: 'g1',
+      discordUserId: m.discordUserId,
+      ign: m.ign,
+      primaryClassId: m.classId,
+      secondaryClassId: null,
+      combatPower: m.combatPower,
+      updatedAt: now,
+    }));
+
+    const ledgerRows = leaders.flatMap((leader, idx) =>
+      completedEvents.map((evt, eIdx) => ({
+        id: `led-batch-${idx}-${eIdx}`,
+        guildId: 'g1',
+        discordUserId: leader.discordUserId,
+        eventId: evt.id,
+        seasonKey: '2026-12',
+        deltaPoints: 120 - idx * 5,
+        category: 'BANG_CHIEN',
+        reason: 'BC',
+        grantedBy: 'gm-1',
+        createdAt: now,
+      })),
+    );
+
+    const { ctx } = makeTestContext({
+      guildRows: [
+        {
+          guildId: 'g1',
+          name: 'Nghịch Thủy Hàn — Liên Minh Bang Hội Siêu Cấp Vô Địch Thiên Hạ Truyền Kỳ 2026',
+          timezone: 'Asia/Ho_Chi_Minh',
+          activeSeasonKey: '2026-12',
+          guildMasterRoleId: 'gm-role',
+          officerRoleId: 'off-role',
+          memberRoleId: 'member-role',
+          defaultEventChannelId: 'ch-event-1',
+          welcomeChannelId: null,
+          googleSheetId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms',
+          sheetSyncEnabled: true,
+        },
+      ],
+      classRows: sixteenClasses,
+      profileRows,
+      eventRows: completedEvents,
+      ledgerRows,
+    });
+
+    const overviewInteraction = {
+      id: 'ov-batch-1',
+      guildId: 'g1',
+      guild: { name: 'Nghịch Thủy Hàn', ownerId: 'owner-999' },
+      user: { id: 'gm-1' },
+      commandName: 'overview',
+      member: makeMember(['gm-role']),
+      replied: false,
+      deferred: false,
+      ephemeral: null as boolean | null,
+      isChatInputCommand: () => true,
+      isAutocomplete: () => false,
+      isButton: () => false,
+      isStringSelectMenu: () => false,
+      isModalSubmit: () => false,
+      isMessageComponent: () => false,
+      reply: vi.fn(async () => undefined),
+      deferReply: vi.fn(async function (this: { deferred: boolean; ephemeral: boolean | null }) {
+        this.deferred = true;
+        this.ephemeral = true;
+      }),
+      editReply: vi.fn(async () => undefined),
+      followUp: vi.fn(async () => undefined),
+      options: {
+        getSubcommand: vi.fn(() => null),
+        getString: vi.fn(() => null),
+      },
+    };
+
+    await routeInteraction(overviewInteraction as never, ctx);
+
+    expect(overviewInteraction.editReply).toHaveBeenCalledTimes(1);
+    expect(overviewInteraction.followUp.mock.calls.length).toBeGreaterThanOrEqual(1);
+
+    const firstPayload = overviewInteraction.editReply.mock.calls[0]?.[0] as {
+      embeds: Array<{ toJSON: () => Record<string, unknown> }>;
+    };
+    const followUpPayloads = overviewInteraction.followUp.mock.calls.map((call) => {
+      const payload = call[0] as {
+        embeds: Array<{ toJSON: () => Record<string, unknown> }>;
+        flags?: number;
+      };
+      expect(payload.flags).toBe(MessageFlags.Ephemeral);
+      return payload;
+    });
+
+    const allPayloads = [firstPayload, ...followUpPayloads];
+    let totalEmbedCount = 0;
+    const allEmbedJsons: Array<Record<string, unknown>> = [];
+
+    for (const payload of allPayloads) {
+      expect(payload.embeds.length).toBeGreaterThanOrEqual(1);
+      expect(payload.embeds.length).toBeLessThanOrEqual(10);
+      const jsons = payload.embeds.map((e) => e.toJSON());
+      totalEmbedCount += jsons.length;
+      allEmbedJsons.push(...jsons);
+
+      const combinedJsonChars = jsons.reduce((sum, item) => sum + JSON.stringify(item).length, 0);
+      expect(combinedJsonChars).toBeLessThan(6000);
+      expect(JSON.stringify(jsons).length).toBeLessThan(6000);
+    }
+
+    const totalCombinedJsonChars = allEmbedJsons.reduce(
+      (sum, item) => sum + JSON.stringify(item).length,
+      0,
+    );
+    expect(totalCombinedJsonChars).toBeGreaterThan(5850);
+    expect(totalEmbedCount).toBeGreaterThan(1);
+    const fullSerialized = JSON.stringify(allEmbedJsons);
+    expect(fullSerialized).toContain('DaiHiepTopBangHoi_10_SieuCapVoDichThienHaDeNhatCaoThuVoLam');
+    expect(fullSerialized).toContain('1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms');
+  });
+
+  it('does not dispatch reminder if event status transitions to CANCELLED or LOCKED before atomic claim UPDATE', async () => {
+    const now = new Date('2026-12-19T13:10:00.000Z');
+    const cancelledRaceEvent = makeEventRow({
+      id: 'evt-race-cancel',
+      status: 'OPEN',
+      startAt: new Date('2026-12-19T13:40:00.000Z'),
+      remindBeforeMins: 60,
+      reminderSent: false,
+    });
+    const lockedRaceEvent = makeEventRow({
+      id: 'evt-race-lock',
+      status: 'OPEN',
+      startAt: new Date('2026-12-19T13:45:00.000Z'),
+      remindBeforeMins: 60,
+      reminderSent: false,
+    });
+
+    const { ctx, db, state } = makeTestContext({
+      eventRows: [{ ...cancelledRaceEvent }, { ...lockedRaceEvent }],
+    });
+
+    const originalSelect = db.select;
+    let firstEventSelect = true;
+    db.select = vi.fn(() => {
+      const fromFn = originalSelect().from;
+      return {
+        from: vi.fn((table: unknown) => {
+          const tableQuery = fromFn(table);
+          return {
+            where: vi.fn(async (whereExpr?: unknown) => {
+              const rows = await tableQuery.where(whereExpr);
+              if (table === events && firstEventSelect) {
+                firstEventSelect = false;
+                // Snapshot copies as returned by initial SELECT, then simulate concurrent CANCEL/LOCK
+                const snapshot = rows.map((r) => ({ ...r }));
+                state.eventRows[0]!.status = 'CANCELLED';
+                state.eventRows[1]!.status = 'LOCKED';
+                return snapshot;
+              }
+              return rows;
+            }),
+          };
+        }),
+      };
+    }) as never;
+
+    const sendMock = vi.fn(async () => ({ id: 'msg-never', channelId: 'ch-event-1' }));
+    const fakeClient = {
+      channels: {
+        fetch: vi.fn(async () => ({
+          id: 'ch-event-1',
+          send: sendMock,
+        })),
+      },
+    };
+
+    const tickResult = await runSchedulerTick(ctx, fakeClient as never, now);
+    expect(tickResult.remindersSent).toBe(0);
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(state.eventRows[0]?.reminderSent).toBe(false);
+    expect(state.eventRows[1]?.reminderSent).toBe(false);
+  });
+
+  it('rolls back recurrenceCron claim atomically inside db.transaction when recurring event insert fails', async () => {
+    const now = new Date('2026-12-19T13:10:00.000Z');
+    const pastRecurringEvent = makeEventRow({
+      id: 'evt-rec-fail',
+      title: 'Bang Chiến Rollback Test',
+      startAt: new Date('2026-12-19T13:00:00.000Z'),
+      remindBeforeMins: 60,
+      reminderSent: true,
+      recurrenceCron: '0 20 * * 6',
+      channelId: 'ch-event-1',
+    });
+
+    const { ctx, db, state, sheetsSync } = makeTestContext({
+      eventRows: [{ ...pastRecurringEvent }],
+    });
+
+    db.insert = vi.fn(() => ({
+      values: vi.fn(() => {
+        const errPromise = Promise.reject(new Error('transient DB insert error')) as Promise<
+          never
+        > & {
+          returning: () => Promise<never>;
+        };
+        errPromise.returning = vi.fn(async () => {
+          throw new Error('transient DB insert error');
+        });
+        return errPromise;
+      }),
+    })) as never;
+
+    const sendMock = vi.fn(async () => ({ id: 'msg-never', channelId: 'ch-event-1' }));
+    const fakeClient = {
+      channels: {
+        fetch: vi.fn(async () => ({
+          id: 'ch-event-1',
+          send: sendMock,
+        })),
+      },
+    };
+
+    const tickResult = await runSchedulerTick(ctx, fakeClient as never, now);
+    expect(tickResult.recurringSpawned).toBe(0);
+    expect(db.transaction).toHaveBeenCalledTimes(1);
+    expect(state.eventRows).toHaveLength(1);
+    expect(state.eventRows[0]?.recurrenceCron).toBe('0 20 * * 6');
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(sheetsSync.schedule).not.toHaveBeenCalled();
   });
 });

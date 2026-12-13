@@ -28,6 +28,7 @@ import { BONG_NGOO_ACCENT_COLOR } from '../commands/helpers.js';
 
 export type EventRecord = EventRow;
 export type SignupRecord = EventSignupRow;
+type DbExecutor = AppDatabase | Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
 
 export interface EventRosterMember {
   discordUserId: string;
@@ -640,7 +641,7 @@ export async function fetchEventSignupForUser(
  * Insert a new guild event record with type-appropriate capacity defaults.
  */
 export async function createGuildEvent(
-  db: AppDatabase,
+  db: DbExecutor,
   input: CreateGuildEventInput,
 ): Promise<EventRecord> {
   const maxPlayers = input.maxPlayers ?? getDefaultMaxPlayers(input.eventType);

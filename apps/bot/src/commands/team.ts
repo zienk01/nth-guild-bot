@@ -17,9 +17,7 @@ import {
   renderTeamRosterEmbeds,
 } from '../services/team.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
-import { BONG_NGOO_ACCENT_COLOR, fetchGuildRow } from './helpers.js';
-
-const MAX_MESSAGE_EMBED_CHARS = 5850;
+import { BONG_NGOO_ACCENT_COLOR, batchEmbedsForMessages, fetchGuildRow } from './helpers.js';
 
 interface SendableChannelLike {
   id: string;
@@ -97,32 +95,6 @@ async function resolveTargetPublishChannel(
   }
 
   return asSendableChannel(interaction.channel);
-}
-
-function batchEmbedsForMessages(embeds: readonly EmbedBuilder[]): EmbedBuilder[][] {
-  const batches: EmbedBuilder[][] = [];
-  let currentBatch: EmbedBuilder[] = [];
-  let currentChars = 0;
-
-  for (const embed of embeds) {
-    const jsonChars = JSON.stringify(embed.toJSON()).length;
-    if (
-      currentBatch.length > 0 &&
-      (currentBatch.length >= 10 || currentChars + jsonChars > MAX_MESSAGE_EMBED_CHARS)
-    ) {
-      batches.push(currentBatch);
-      currentBatch = [];
-      currentChars = 0;
-    }
-    currentBatch.push(embed);
-    currentChars += jsonChars;
-  }
-
-  if (currentBatch.length > 0) {
-    batches.push(currentBatch);
-  }
-
-  return batches;
 }
 
 async function handleTeamInit(

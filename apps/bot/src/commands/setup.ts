@@ -103,6 +103,7 @@ async function handleSetupInit(
         ctx.db,
         guildId,
         iconsDir,
+        ctx.logger,
       );
       emojiSummary = `Tạo mới: **${syncResult.created}** • Tái sử dụng: **${syncResult.reused}** • Bỏ qua: **${syncResult.skipped}**`;
     } catch (err) {

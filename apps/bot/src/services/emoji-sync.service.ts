@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import sharp, { type PngOptions } from 'sharp';
 import { gameClasses, type AppDatabase } from '@nth/db';
 import { createLogger } from '@nth/shared';
+import type { BotLogger } from '../types.js';
 
 const EMOJI_DIMENSION = 128;
 const MAX_EMOJI_BYTES = 256 * 1024;
@@ -11,8 +12,13 @@ const MAX_EMOJI_NAME_LENGTH = 32;
 const TRANSPARENT_RGBA = { r: 0, g: 0, b: 0, alpha: 0 } as const;
 const QUANTIZED_QUALITIES = [90, 75, 60, 45] as const;
 
-const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
-const log = createLogger('emoji-sync', { writeToFile: !isTestEnv });
+function resolveEmojiSyncLogger(logger?: BotLogger): BotLogger {
+  if (logger) {
+    return typeof logger.child === 'function' ? logger.child({ module: 'emoji-sync' }) : logger;
+  }
+  const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+  return createLogger('emoji-sync', { writeToFile: !isTestEnv });
+}
 
 /**
  * Minimal structural representation of a Discord ApplicationEmoji.
@@ -196,7 +202,9 @@ export async function syncDefaultApplicationEmojis(
   db: AppDatabase,
   guildId: string,
   iconsDir: string,
+  logger?: BotLogger,
 ): Promise<SyncDefaultEmojisResult> {
+  const log = resolveEmojiSyncLogger(logger);
   const existingEmojis = await appEmojis.fetch();
   const emojiByName = new Map<string, AppEmojiLike>();
   for (const emoji of existingEmojis.values()) {
@@ -266,7 +274,9 @@ export async function replaceClassLogo(
   guildId: string,
   classCode: string,
   imageBuffer: Buffer,
+  logger?: BotLogger,
 ): Promise<ReplacedClassLogoResult> {
+  const log = resolveEmojiSyncLogger(logger);
   const trimmedGuildId = guildId.trim();
   if (!trimmedGuildId) {
     throw new Error('guildId is required to replace a class logo');

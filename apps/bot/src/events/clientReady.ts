@@ -51,6 +51,7 @@ export function registerClientReadyHandler(
         host: ctx.env.DEBUG_HTTP_HOST,
         port: ctx.env.DEBUG_HTTP_PORT,
         dbPing: ctx.dbPing,
+        logger: ctx.logger,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

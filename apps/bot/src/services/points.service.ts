@@ -386,6 +386,9 @@ export async function applyNoShowPenalties(
     if (!event) {
       throw new Error(`Không tìm thấy sự kiện "${input.eventId}" trong bang hội.`);
     }
+    if (event.status === 'CANCELLED') {
+      throw new Error(`Sự kiện **${event.title}** đã bị hủy, không thể trừ điểm No-Show.`);
+    }
 
     const guild = await fetchGuildInTx(tx, input.guildId);
     if (!guild) {
@@ -416,7 +419,8 @@ export async function applyNoShowPenalties(
       if (
         signup.status !== 'CONFIRMED' ||
         signup.attendanceStatus === 'PRESENT' ||
-        signup.attendanceStatus === 'LATE'
+        signup.attendanceStatus === 'LATE' ||
+        signup.attendanceStatus === 'EXCUSED'
       ) {
         continue;
       }

@@ -212,6 +212,7 @@ async function handleClassSetLogo(
     guildId,
     code,
     imageBuffer,
+    ctx.logger,
   );
 
   const embed = new EmbedBuilder()

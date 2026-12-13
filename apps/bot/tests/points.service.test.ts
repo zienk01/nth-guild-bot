@@ -1304,4 +1304,89 @@ describe('Points Service, Multi-Room Voice Check-in & /points Command', () => {
     await getMemberPointHistory(ctx.db, 'g1', 'u-lock-1');
     expect(getForCalls().filter((c) => c.table === guilds)).toHaveLength(3);
   });
+
+  it('applyNoShowPenalties rejects CANCELLED events without writing ledger rows', async () => {
+    const event = makeEventRow({ status: 'CANCELLED' });
+    const { ctx, getState } = makeContext({
+      eventRows: [{ ...event }],
+      signupRows: [
+        {
+          id: 's-cancel-1',
+          eventId: event.id,
+          discordUserId: 'u-miss-cancel',
+          classId: null,
+          status: 'CONFIRMED',
+          attendanceStatus: 'PENDING',
+          note: null,
+          combatPowerSnapshot: 150_000,
+          signedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    await expect(
+      applyNoShowPenalties(ctx.db, {
+        guildId: 'g1',
+        eventId: event.id,
+        officerId: 'officer-1',
+      }),
+    ).rejects.toThrow(/hủy|cancel/i);
+
+    expect(getState().ledgerRows).toHaveLength(0);
+    expect(getState().signupRows[0]?.attendanceStatus).toBe('PENDING');
+  });
+
+  it('applyNoShowPenalties skips EXCUSED signups while penalizing PENDING CONFIRMED signups', async () => {
+    const event = makeEventRow({ status: 'OPEN' });
+    const { ctx, getState } = makeContext({
+      eventRows: [{ ...event }],
+      signupRows: [
+        {
+          id: 's-excused',
+          eventId: event.id,
+          discordUserId: 'u-excused',
+          classId: null,
+          status: 'CONFIRMED',
+          attendanceStatus: 'EXCUSED',
+          note: 'Xin phép vắng',
+          combatPowerSnapshot: 160_000,
+          signedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 's-pending',
+          eventId: event.id,
+          discordUserId: 'u-pending-miss',
+          classId: null,
+          status: 'CONFIRMED',
+          attendanceStatus: 'PENDING',
+          note: null,
+          combatPowerSnapshot: 150_000,
+          signedAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    });
+
+    const result = await applyNoShowPenalties(ctx.db, {
+      guildId: 'g1',
+      eventId: event.id,
+      officerId: 'officer-1',
+    });
+
+    expect(result).toEqual({ penalizedCount: 1, skippedDuplicates: 0 });
+    expect(getState().ledgerRows).toHaveLength(1);
+    expect(getState().ledgerRows[0]).toMatchObject({
+      discordUserId: 'u-pending-miss',
+      category: 'NO_SHOW',
+      deltaPoints: -5,
+    });
+    expect(
+      getState().signupRows.find((s) => s.discordUserId === 'u-excused')?.attendanceStatus,
+    ).toBe('EXCUSED');
+    expect(
+      getState().signupRows.find((s) => s.discordUserId === 'u-pending-miss')?.attendanceStatus,
+    ).toBe('NO_SHOW');
+  });
 });

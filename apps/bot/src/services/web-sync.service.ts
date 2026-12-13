@@ -67,7 +67,7 @@ async function runClassEmojiSyncJob(
 
   if (classCode && imageBase64) {
     const buffer = Buffer.from(imageBase64, 'base64');
-    await replaceClassLogo(manager, deps.db, job.guildId, classCode, buffer);
+    await replaceClassLogo(manager, deps.db, job.guildId, classCode, buffer, deps.logger);
     return;
   }
 
@@ -96,7 +96,7 @@ async function runClassEmojiSyncJob(
     if (buffer.byteLength === 0 || buffer.byteLength > MAX_REMOTE_LOGO_BYTES) {
       throw new Error('Downloaded class logo buffer is empty or exceeds 4 MB');
     }
-    await replaceClassLogo(manager, deps.db, job.guildId, classCode, buffer);
+    await replaceClassLogo(manager, deps.db, job.guildId, classCode, buffer, deps.logger);
     return;
   }
 
@@ -105,6 +105,7 @@ async function runClassEmojiSyncJob(
     deps.db,
     job.guildId,
     deps.iconsDir ?? DEFAULT_ICONS_DIR,
+    deps.logger,
   );
 }
 

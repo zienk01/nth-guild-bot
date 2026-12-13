@@ -124,11 +124,26 @@ function rotateIfNeeded(filePath: string): void {
 }
 
 function createNdjsonFileStream(filePath: string): pino.DestinationStream {
-  mkdirSync(dirname(filePath), { recursive: true });
+  let fileSinkDisabled = false;
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+  } catch {
+    // Best-effort directory creation; degrade safely to console + ring buffer
+    fileSinkDisabled = true;
+  }
+
   return {
     write(chunk: string): void {
-      rotateIfNeeded(filePath);
-      appendFileSync(filePath, chunk, 'utf8');
+      if (fileSinkDisabled) {
+        return;
+      }
+      try {
+        rotateIfNeeded(filePath);
+        appendFileSync(filePath, chunk, 'utf8');
+      } catch {
+        // Best-effort file write; degrade safely to console + ring buffer
+        fileSinkDisabled = true;
+      }
     },
   };
 }

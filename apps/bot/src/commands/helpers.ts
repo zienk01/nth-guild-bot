@@ -1,5 +1,5 @@
 import { and, asc, eq } from 'drizzle-orm';
-import type { ApplicationEmojiManager, AutocompleteInteraction } from 'discord.js';
+import type { ApplicationEmojiManager, AutocompleteInteraction, EmbedBuilder } from 'discord.js';
 import {
   events,
   gameClasses,
@@ -11,6 +11,39 @@ import {
 import type { AppEmojiManagerLike } from '../services/emoji-sync.service.js';
 
 export const BONG_NGOO_ACCENT_COLOR = 0xec4899;
+export const MAX_MESSAGE_EMBED_CHARS = 5850;
+
+/**
+ * Group embeds into Discord message batches respecting the 10-embed and 6,000-character limits.
+ */
+export function batchEmbedsForMessages(
+  embeds: readonly EmbedBuilder[],
+  maxMessageChars: number = MAX_MESSAGE_EMBED_CHARS,
+): EmbedBuilder[][] {
+  const batches: EmbedBuilder[][] = [];
+  let currentBatch: EmbedBuilder[] = [];
+  let currentChars = 0;
+
+  for (const embed of embeds) {
+    const jsonChars = JSON.stringify(embed.toJSON()).length;
+    if (
+      currentBatch.length > 0 &&
+      (currentBatch.length >= 10 || currentChars + jsonChars > maxMessageChars)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentChars = 0;
+    }
+    currentBatch.push(embed);
+    currentChars += jsonChars;
+  }
+
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  return batches;
+}
 
 /**
  * Wrap discord.js ApplicationEmojiManager into the structural AppEmojiManagerLike interface.

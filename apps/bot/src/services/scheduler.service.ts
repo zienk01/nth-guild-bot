@@ -22,6 +22,8 @@ import {
 
 export const SCHEDULER_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
+type DbExecutor = AppDatabase | Parameters<Parameters<AppDatabase['transaction']>[0]>[0];
+
 export interface ReminderCandidate {
   id: string;
   status: EventStatus | string;
@@ -51,7 +53,7 @@ function asSendableChannel(channel: unknown): SendableChannelLike | null {
 }
 
 async function fetchGuildDefaultChannelId(
-  db: AppDatabase,
+  db: DbExecutor,
   guildId: string,
 ): Promise<string | null> {
   const query = db.select().from(guilds).where(eq(guilds.guildId, guildId));
@@ -127,7 +129,13 @@ async function dispatchEventReminder(
   const claimed = await ctx.db
     .update(events)
     .set({ reminderSent: true })
-    .where(and(eq(events.id, event.id), eq(events.reminderSent, false)))
+    .where(
+      and(
+        eq(events.id, event.id),
+        eq(events.status, 'OPEN'),
+        eq(events.reminderSent, false),
+      ),
+    )
     .returning();
 
   if (claimed.length === 0) {
@@ -228,49 +236,66 @@ async function spawnNextRecurringOccurrence(
     return false;
   }
 
-  const claimed = await ctx.db
-    .update(events)
-    .set({ recurrenceCron: null })
-    .where(and(eq(events.id, event.id), eq(events.recurrenceCron, event.recurrenceCron!)))
-    .returning();
+  const spawnedResult = await ctx.db.transaction(async (tx) => {
+    const claimed = await tx
+      .update(events)
+      .set({ recurrenceCron: null })
+      .where(
+        and(
+          eq(events.id, event.id),
+          isNotNull(events.recurrenceCron),
+          eq(events.recurrenceCron, event.recurrenceCron!),
+        ),
+      )
+      .returning();
 
-  if (claimed.length === 0) {
-    return false;
-  }
+    const claimedRow = claimed[0];
+    if (!claimedRow || claimedRow.status === 'CANCELLED') {
+      return null;
+    }
 
-  const guildEvents = await ctx.db
-    .select()
-    .from(events)
-    .where(eq(events.guildId, event.guildId));
-  const duplicateExists = guildEvents.some(
-    (existing) =>
-      existing.status !== 'CANCELLED' &&
-      existing.title === event.title &&
-      toDate(existing.startAt).getTime() === nextStartAt.getTime(),
-  );
-  if (duplicateExists) {
-    return false;
-  }
+    const guildEvents = await tx
+      .select()
+      .from(events)
+      .where(eq(events.guildId, event.guildId));
+    const duplicateExists = guildEvents.some(
+      (existing) =>
+        existing.status !== 'CANCELLED' &&
+        existing.title === event.title &&
+        toDate(existing.startAt).getTime() === nextStartAt.getTime(),
+    );
+    if (duplicateExists) {
+      return null;
+    }
 
-  const targetChannelId =
-    event.channelId ?? (await fetchGuildDefaultChannelId(ctx.db, event.guildId));
+    const targetChannelId =
+      event.channelId ?? (await fetchGuildDefaultChannelId(tx, event.guildId));
 
-  const nextEvent = await createGuildEvent(ctx.db, {
-    guildId: event.guildId,
-    eventType: event.eventType,
-    title: event.title,
-    description: event.description,
-    opponentName: event.opponentName,
-    startAt: nextStartAt,
-    maxPlayers: event.maxPlayers,
-    partySize: event.partySize,
-    channelId: targetChannelId,
-    voiceChannelIds: event.voiceChannelIds,
-    voiceCategoryId: event.voiceCategoryId,
-    recurrenceCron: cronExpr,
-    remindBeforeMins: event.remindBeforeMins,
-    createdBy: event.createdBy,
+    const nextEvent = await createGuildEvent(tx, {
+      guildId: event.guildId,
+      eventType: event.eventType,
+      title: event.title,
+      description: event.description,
+      opponentName: event.opponentName,
+      startAt: nextStartAt,
+      maxPlayers: event.maxPlayers,
+      partySize: event.partySize,
+      channelId: targetChannelId,
+      voiceChannelIds: event.voiceChannelIds,
+      voiceCategoryId: event.voiceCategoryId,
+      recurrenceCron: cronExpr,
+      remindBeforeMins: event.remindBeforeMins,
+      createdBy: event.createdBy,
+    });
+
+    return { nextEvent, targetChannelId };
   });
+
+  if (!spawnedResult) {
+    return false;
+  }
+
+  const { nextEvent, targetChannelId } = spawnedResult;
 
   const channel = await fetchSendableChannel(client, targetChannelId);
   if (channel) {

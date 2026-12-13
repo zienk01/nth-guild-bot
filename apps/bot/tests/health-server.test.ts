@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearRecentLogs, createLogger } from '@nth/shared';
 import { startDebugServer } from '../src/debug/health-server.js';
 import { RuntimeDiagnostics } from '../src/debug/runtime-state.js';
@@ -109,5 +112,51 @@ describe('Local Debug HTTP Server', () => {
     };
     expect(health.status).toBe('degraded');
     expect(health.dbLatencyMs).toBeNull();
+  });
+
+  it('does not eagerly create logs/ on module import and honors runtime LOG_LEVEL in startDebugServer', async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'nth-health-import-'));
+    const origCwd = process.cwd();
+    clearRecentLogs();
+
+    try {
+      process.chdir(tempDir);
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('VITEST', '');
+      vi.stubEnv('LOG_LEVEL', 'debug');
+      vi.resetModules();
+
+      const sharedMod = await import('@nth/shared');
+      sharedMod.clearRecentLogs();
+      const mod = await import('../src/debug/health-server.js');
+      expect(existsSync(join(tempDir, 'logs'))).toBe(false);
+
+      // Update LOG_LEVEL after module import (simulating loadWorkspaceEnvFile before startBot)
+      vi.stubEnv('LOG_LEVEL', 'error');
+      const diag = new RuntimeDiagnostics();
+      diag.setGatewayStatus({ connected: true, pingMs: 10, guildCount: 1 });
+      const srv = await mod.startDebugServer(diag, {
+        host: '127.0.0.1',
+        port: 0,
+        dbPing: async () => {
+          throw new Error('db down');
+        },
+      });
+      closeServer = srv.close;
+
+      const healthRes = await fetch(`${srv.url}/health`);
+      expect(healthRes.status).toBe(503);
+      // warn log from dbPing failure must be suppressed because runtime LOG_LEVEL is 'error'
+      expect(sharedMod.getRecentLogs({ level: 'warn' })).toHaveLength(0);
+    } finally {
+      if (closeServer) {
+        await closeServer();
+        closeServer = undefined;
+      }
+      process.chdir(origCwd);
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

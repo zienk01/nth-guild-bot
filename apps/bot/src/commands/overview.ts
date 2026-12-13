@@ -11,7 +11,7 @@ import {
   type OverviewDormantMemberEntry,
 } from '../services/analytics.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
-import { BONG_NGOO_ACCENT_COLOR } from './helpers.js';
+import { BONG_NGOO_ACCENT_COLOR, batchEmbedsForMessages } from './helpers.js';
 
 interface EmbedFieldSpec {
   name: string;
@@ -203,7 +203,7 @@ export const overviewCommand: SlashCommandModule = {
       overheadChars: baseTitle.length + description.length + 300,
     });
 
-    const embeds = (buckets.length > 0 ? buckets : [fields]).slice(0, 10).map((bucket, idx, arr) => {
+    const embeds = (buckets.length > 0 ? buckets : [fields]).map((bucket, idx, arr) => {
       const embed = new EmbedBuilder().setColor(BONG_NGOO_ACCENT_COLOR).addFields(bucket);
       if (idx === 0) {
         embed.setTitle(baseTitle).setDescription(description).setTimestamp();
@@ -215,6 +215,12 @@ export const overviewCommand: SlashCommandModule = {
       return embed;
     });
 
-    await interaction.editReply({ embeds });
+    const [firstBatch, ...overflowBatches] = batchEmbedsForMessages(embeds);
+    if (firstBatch) {
+      await interaction.editReply({ embeds: firstBatch });
+    }
+    for (const batch of overflowBatches) {
+      await interaction.followUp({ embeds: batch, flags: MessageFlags.Ephemeral });
+    }
   },
 };

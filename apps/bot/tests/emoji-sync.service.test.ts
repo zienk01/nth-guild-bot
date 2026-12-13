@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
@@ -354,4 +355,29 @@ describe('Class Logo & Application Emojis Sync', () => {
       ).rejects.toThrow(/unknown_class/i);
     });
   });
+
+  it(
+    'does not eagerly create logs/ when importing emoji-sync.service or deploy-commands',
+    async () => {
+      const tempDir = mkdtempSync(join(tmpdir(), 'nth-emoji-import-'));
+      const origCwd = process.cwd();
+
+      try {
+        process.chdir(tempDir);
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('VITEST', '');
+        vi.resetModules();
+
+        await import('../src/services/emoji-sync.service.js');
+        await import('../src/deploy-commands.js');
+        expect(existsSync(join(tempDir, 'logs'))).toBe(false);
+      } finally {
+        process.chdir(origCwd);
+        vi.unstubAllEnvs();
+        vi.resetModules();
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    },
+    20_000,
+  );
 });
