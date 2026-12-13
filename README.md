@@ -52,6 +52,8 @@
   - [x] Chấm công tự động quét nhiều phòng Voice `/event checkin-voice` + Sổ cái tích điểm bất biến `/points` (tách Điểm chuyên cần & Số dư đổi quà)
   - [x] Đồng bộ **Google Sheets Online thời gian thực** (debounced 4s `batchUpdate` 4 tab) + Xuất `.xlsx` offline (`exceljs`)
   - [x] Thống kê Leader `/stats leader`, Tổng quan sức khỏe bang cho Bang Chủ `/overview` & Cron nhắc lịch tự động
+  - [x] Sổ tay lệnh `/help [nhom]` & hệ thống lệnh nhanh theo prefix từng server (mặc định `boo`, đổi bằng `/setup prefix` hoặc `boo prefix`)
+  - [x] Đã test chạy thật trên Discord (`Bổng Ngoo#7106`) kết nối Supabase PostgreSQL live (12 bảng, 10 Discord Application Emojis, 11 global slash commands)
 - **Phase 2 — Voice TTS Tiếng Việt (kiểu TTSVoice)**
   - [ ] Kết nối Voice chuẩn 2026 (`@discordjs/voice` 0.19 + `@snazzah/davey` DAVE E2EE + `libsodium-wrappers` AEAD + `ffmpeg-static`)
   - [ ] `TTSProvider` (`msedge-tts` giọng `vi-VN-HoaiMyNeural` / `vi-VN-NamMinhNeural` + fallback Google TTS)
@@ -132,7 +134,7 @@ flowchart TB
 2. **Discord.js v14.28 chuẩn mới:** Dùng `flags: MessageFlags.Ephemeral`, `Events.ClientReady`, tách riêng `deploy-commands.ts`, bắt buộc `deferReply`/`deferUpdate` dưới 3 giây.
 3. **Edge TTS V2 (`403` guard):** `msedge-tts@^2.1.1` bọc sau `TTSProvider` kèm tự động fallback Google TTS khi Microsoft đổi token `Sec-MS-GEC`.
 4. **Google Sheets Quota Guard (60 RPM):** Gom mọi thay đổi điểm danh/xếp team trong 4 giây thành **1 lần `values.batchUpdate`** + exponential backoff jitter.
-5. **Supabase Pooler Safety:** Drizzle `postgres` driver ép `{ prepare: false }` cho Supavisor port `6543`, đồng bộ `web_sync_jobs` bằng polling 5s.
+5. **Supabase Pooler Safety:** Drizzle `postgres` driver ép `{ prepare: false }` tương thích cả Transaction Pooler (`6543`) và Session Pooler IPv4 (`5432`), đồng bộ `web_sync_jobs` bằng polling 5s.
 6. **Observability & Debug Trực Tiếp:** Log cấu trúc `pino` NDJSON (`logs/bot.ndjson`, `logs/error.ndjson`) gắn `correlationId`, endpoint localhost `GET /health`, `/debug/status`, `/debug/logs`, lệnh `/debug health`, bộ unit test `Vitest` và các smoke script độc lập (`smoke:db`, `smoke:sheets`, `smoke:tts`, `smoke:ai`).
 
 ---
