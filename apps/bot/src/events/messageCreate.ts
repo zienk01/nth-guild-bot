@@ -453,7 +453,17 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
   }
 
   const guildId = message.guildId;
-  const prefix = await resolveGuildPrefix(ctx, guildId);
+  let prefix: string;
+  try {
+    prefix = await resolveGuildPrefix(ctx, guildId);
+  } catch (err) {
+    // This lookup runs for ordinary chat too. Never reply before identifying a command.
+    ctx.logger.error(
+      { guildId, correlationId: message.id, errorType: err instanceof Error ? err.name : 'unknown' },
+      'Failed to load guild prefix',
+    );
+    return;
+  }
   const parsed = parsePrefixCommand(content, prefix);
   if (!parsed) {
     return;
@@ -463,7 +473,7 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
   try {
     const { command, args } = parsed;
 
-    if (command === '') {
+    if (command === '' || command === 'ơi' || command === 'oi') {
       await message.reply({
         content: `🌸 Dạ Bổng Ngoo (Phái Tố Vấn) nghe nè! Gõ \`${formatPrefixUsage(prefix, 'help')}\` hoặc \`/help\` để xem toàn bộ lệnh bang hội nha!`,
         allowedMentions: SAFE_MENTIONS,
@@ -524,7 +534,7 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
     }
 
     if (command === 'prefix') {
-      await handlePrefixChange(message, ctx, prefix, args[0]);
+      await handlePrefixChange(message, ctx, prefix, parsed.rawArgs);
       return;
     }
 

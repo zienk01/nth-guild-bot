@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getTableColumns } from 'drizzle-orm';
-import { MessageFlags, PermissionFlagsBits } from 'discord.js';
+import { MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import {
   aiSettings,
   events,
@@ -12,6 +12,7 @@ import {
 } from '@nth/db';
 import { createLogger, loadEnv } from '@nth/shared';
 import { createCommands } from '../src/commands/index.js';
+import { helpCommand } from '../src/commands/help.js';
 import { RuntimeDiagnostics } from '../src/debug/runtime-state.js';
 import { routeInteraction } from '../src/events/interactionCreate.js';
 import { handlePrefixMessage } from '../src/events/messageCreate.js';
@@ -355,6 +356,84 @@ describe('/help Slash Command, /setup prefix & boo Prefix Listener', () => {
         embeds: expect.arrayContaining([expect.any(Object)]),
       }),
     );
+  });
+
+  it('links to a guild bot install if slash works without bot membership', async () => {
+    const { ctx } = makeCtx();
+    const interaction = {
+      guildId: 'g1', guild: null, applicationId: '12345', client: {},
+      options: { getString: () => null }, deferReply: vi.fn(), editReply: vi.fn(),
+    };
+    await helpCommand.execute(interaction as never, ctx);
+    const result = interaction.editReply.mock.calls[0][0];
+    const url = new URL(result.content.match(/https:\/\/discord\.com\/oauth2\/authorize\?[^)\s]+/)[0]);
+    expect(url.searchParams.get('client_id')).toBe('12345');
+    expect(url.searchParams.get('guild_id')).toBe('g1');
+    expect(url.searchParams.get('integration_type')).toBe('0');
+    expect(url.searchParams.get('scope')?.split(' ')).toContain('bot');
+    expect(url.searchParams.get('permissions')).toBe('274878024704');
+    expect(result.embeds).toHaveLength(1);
+  });
+
+  it('explains missing channel permissions for an installed bot', async () => {
+    const { ctx } = makeCtx();
+    const interaction = {
+      guildId: 'g1', guild: {}, client: {}, appPermissions: new PermissionsBitField(['ViewChannel']),
+      options: { getString: () => null }, deferReply: vi.fn(), editReply: vi.fn(),
+    };
+    await helpCommand.execute(interaction as never, ctx);
+    const result = interaction.editReply.mock.calls[0][0];
+    expect(result.content).toContain('SendMessages');
+    expect(result.content).not.toContain('ViewChannel');
+  });
+
+  it('answers "boo ơi" with the default prefix before setup', async () => {
+    const { ctx } = makeCtx({ guildRows: [] });
+    const msg = makeMessage('boo ơi');
+    await handlePrefixMessage(msg as never, ctx);
+    expect(msg.reply).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('nghe nè'),
+    }));
+  });
+
+  it('accepts spaced and compact help after a prefix change, isolated by guild', async () => {
+    const { ctx } = makeCtx();
+    const change = makeMessage('boo prefix x', { member: makeMember(['gm-role']) });
+    await handlePrefixMessage(change as never, ctx);
+    for (const content of ['x', 'x help', 'xhelp', 'XHELP prefix']) {
+      const msg = makeMessage(content);
+      await handlePrefixMessage(msg as never, ctx);
+      expect(msg.reply, content).toHaveBeenCalledWith(expect.objectContaining(
+        content === 'x' ? { content: expect.stringContaining('x help') } : { embeds: [expect.anything()] },
+      ));
+    }
+    const other = makeMessage('boohelp', { guildId: 'g2' });
+    await handlePrefixMessage(other as never, ctx);
+    expect(other.reply).toHaveBeenCalledWith(expect.objectContaining({ embeds: [expect.anything()] }));
+    const old = makeMessage('boo help');
+    await handlePrefixMessage(old as never, ctx);
+    expect(old.reply).not.toHaveBeenCalled();
+  });
+
+  it('rejects a multi-word prefix without saving just its first word', async () => {
+    const { ctx, state } = makeCtx();
+    const msg = makeMessage('boo prefix x y', { member: makeMember(['gm-role']) });
+    await handlePrefixMessage(msg as never, ctx);
+    expect(state.guildRows[0].commandPrefix).toBe('boo');
+    expect(msg.reply).toHaveBeenCalledWith(expect.objectContaining({
+      content: expect.stringContaining('khoảng trắng'),
+    }));
+  });
+
+  it('contains a failed prefix lookup without replying to unrelated chat', async () => {
+    const { ctx } = makeCtx();
+    vi.spyOn(ctx.prefixCache!, 'get').mockRejectedValueOnce(new Error('DB unavailable'));
+    const msg = makeMessage('xin chào');
+    await expect(handlePrefixMessage(msg as never, ctx)).resolves.toBeUndefined();
+    expect(msg.reply).not.toHaveBeenCalled();
+    const next = makeMessage('boo help');
+    await handlePrefixMessage(next as never, ctx);
+    expect(next.reply).toHaveBeenCalledTimes(1);
   });
 
   it('ignores bot messages, DMs, and words like "booking" or "boom"', async () => {

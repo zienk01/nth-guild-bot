@@ -14,6 +14,15 @@ export interface ParsedPrefixCommand {
 const DISALLOWED_PREFIX_CHARS = /[\s@<>`\\]/;
 const ENDS_WITH_WORD_CHAR = /[\p{L}\p{N}_]$/u;
 
+// Only complete command names can follow a word prefix without a separator.
+// Keep short aliases like "h" and "me" spaced to avoid triggering on ordinary words.
+const COMPACT_COMMANDS = new Set([
+  'help', 'lenh', 'huongdan', 'ping', 'prefix', 'class', 'classes', 'phai',
+  'event', 'events', 'lich', 'profile', 'hoso', 'stats', 'diem', 'top', 'rank',
+  'bxh', 'leaderboard', 'overview', 'tongquan', 'setup', 'create', 'team',
+  'export', 'points', 'debug', 'checkin', 'noshow', 'swap', 'publish',
+]);
+
 /**
  * Validate and normalize a guild command prefix (1..10 chars, no spaces or mention syntax).
  */
@@ -38,7 +47,7 @@ export function validateCommandPrefix(raw: string): PrefixValidationResult {
 }
 
 /**
- * Return true when a prefix ends with a word character and therefore needs a space boundary.
+ * Return true when a prefix ends with a word character.
  */
 export function isWordPrefix(prefix: string): boolean {
   return ENDS_WITH_WORD_CHAR.test(prefix.trim());
@@ -60,8 +69,7 @@ export function formatPrefixUsage(prefix: string, command: string): string {
 
 /**
  * Parse a Discord message against a guild prefix.
- * Word prefixes (e.g. `boo`) require end-of-string or whitespace after the prefix
- * so ordinary words like `book` or `boom` are never falsely matched.
+ * Accept both "boo help" and "boohelp" without matching ordinary words like "book".
  */
 export function parsePrefixCommand(
   content: string,
@@ -83,10 +91,6 @@ export function parsePrefixCommand(
   }
 
   const remainder = trimmed.slice(normalizedPrefix.length);
-  if (isWordPrefix(normalizedPrefix) && remainder.length > 0 && !/^\s/.test(remainder)) {
-    return null;
-  }
-
   const afterPrefix = remainder.trim();
   if (!afterPrefix) {
     return { command: '', args: [], rawArgs: '' };
@@ -98,6 +102,9 @@ export function parsePrefixCommand(
   }
 
   const command = match[1].toLowerCase();
+  if (isWordPrefix(normalizedPrefix) && !/^\s/.test(remainder) && !COMPACT_COMMANDS.has(command)) {
+    return null;
+  }
   const rawArgs = (match[2] ?? '').trim();
   const args = rawArgs ? rawArgs.split(/\s+/) : [];
 

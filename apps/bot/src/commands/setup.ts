@@ -11,7 +11,7 @@ import {
 import { guilds, seedGuildDefaults } from '@nth/db';
 import { DEFAULT_COMMAND_PREFIX, formatPrefixUsage } from '@nth/shared';
 import { syncDefaultApplicationEmojis } from '../services/emoji-sync.service.js';
-import { updateGuildCommandPrefix } from '../services/prefix.service.js';
+import { prefixChannelNotice, updateGuildCommandPrefix } from '../services/prefix.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
 import { BONG_NGOO_ACCENT_COLOR, fetchGuildRow, toAppEmojiManager } from './helpers.js';
 
@@ -281,10 +281,10 @@ async function handleSetupPrefix(
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Có hiệu lực ngay lập tức trên server này' })
+    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Đã lưu prefix cho server này' })
     .setTimestamp();
 
-  await interaction.editReply({ embeds: [embed] });
+  await interaction.editReply({ content: prefixChannelNotice(interaction), embeds: [embed] });
 }
 
 export const setupCommand: SlashCommandModule = {

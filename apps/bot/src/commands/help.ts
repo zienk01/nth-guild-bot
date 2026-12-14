@@ -5,6 +5,7 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { DEFAULT_COMMAND_PREFIX, formatPrefixUsage } from '@nth/shared';
+import { prefixChannelNotice } from '../services/prefix.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
 import { BONG_NGOO_ACCENT_COLOR, fetchGuildRow } from './helpers.js';
 
@@ -164,6 +165,6 @@ export const helpCommand: SlashCommandModule = {
         : null;
 
     const embed = buildHelpEmbed(prefix, category, avatarUrl);
-    await interaction.editReply({ embeds: [embed] });
+    await interaction.editReply({ content: prefixChannelNotice(interaction), embeds: [embed] });
   },
 };

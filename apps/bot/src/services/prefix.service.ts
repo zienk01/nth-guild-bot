@@ -1,10 +1,38 @@
 import { eq } from 'drizzle-orm';
+import { PermissionsBitField, type ChatInputCommandInteraction } from 'discord.js';
 import { guilds, seedGuildDefaults, type AppDatabase } from '@nth/db';
 import { DEFAULT_COMMAND_PREFIX, validateCommandPrefix } from '@nth/shared';
 import { fetchGuildRow } from '../commands/helpers.js';
 
 const DEFAULT_CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 5_000;
+
+/** Slash commands can work in a server even when the bot itself hasn't joined. */
+export function prefixChannelNotice(interaction: ChatInputCommandInteraction): string | undefined {
+  if (!interaction.guildId) return;
+  if (!interaction.guild) {
+    const permissions = new PermissionsBitField([
+      'ViewChannel', 'SendMessages', 'SendMessagesInThreads', 'ReadMessageHistory',
+      'EmbedLinks', 'AttachFiles',
+    ]);
+    const params = new URLSearchParams({
+      client_id: interaction.applicationId,
+      guild_id: interaction.guildId,
+      integration_type: '0',
+      scope: 'bot applications.commands',
+      permissions: permissions.bitfield.toString(),
+    });
+    return `⚠️ Bổng Ngoo chưa thấy máy chủ này nên chưa nhận được lệnh trong chat. Nhờ quản trị viên [thêm bot vào máy chủ](https://discord.com/oauth2/authorize?${params}).`;
+  }
+
+  const missing = interaction.appPermissions?.missing([
+    'ViewChannel', interaction.channel?.isThread() ? 'SendMessagesInThreads' : 'SendMessages',
+    'ReadMessageHistory', 'EmbedLinks',
+  ]);
+  if (missing?.length) {
+    return `⚠️ Để trả lời lệnh prefix trong kênh này, Bổng Ngoo còn thiếu quyền \`${missing.join(', ')}\`.`;
+  }
+}
 
 interface CacheEntry {
   prefix: string;

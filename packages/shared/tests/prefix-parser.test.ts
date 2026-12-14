@@ -57,6 +57,17 @@ describe('Prefix Command Parser & Validator', () => {
     expect(parsePrefixCommand('', 'boo')).toBeNull();
   });
 
+  it('accepts compact commands after a word prefix without matching ordinary chat', () => {
+    expect(parsePrefixCommand('BooHELP prefix')).toEqual({
+      command: 'help', args: ['prefix'], rawArgs: 'prefix',
+    });
+    expect(parsePrefixCommand('xhelp', 'x')?.command).toBe('help');
+    expect(parsePrefixCommand('xping', 'x')?.command).toBe('ping');
+    expect(parsePrefixCommand('xin chào', 'x')).toBeNull();
+    expect(parsePrefixCommand('xhelpful', 'x')).toBeNull();
+    expect(parsePrefixCommand('booking')).toBeNull();
+  });
+
   it('parses symbol prefixes (like "!" or ".") with or without space', () => {
     expect(parsePrefixCommand('!help', '!')).toEqual({
       command: 'help',

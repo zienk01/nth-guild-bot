@@ -27,6 +27,12 @@
 
 ---
 
+## Mời Bổng Ngoo vào máy chủ
+
+1. Quản trị viên mở [link mời Bổng Ngoo](https://discord.com/oauth2/authorize?client_id=1581619544613458023&scope=bot%20applications.commands&permissions=274878024704&integration_type=0), chọn máy chủ và ủy quyền. Nếu trước đây chỉ cài lệnh slash, hãy dùng lại link này để Discord thêm bot và role của bot.
+2. Gõ `boo`, `boo ơi`, `boo help` hoặc `boohelp`. Prefix mặc định là `boo` kể cả khi chưa chạy `/setup init`. Nếu đã đổi sang `x`, dùng `x help` hoặc `xhelp`. Bang Chủ có thể đổi lại bằng `x prefix boo`.
+3. Nếu chỉ slash hoạt động, chạy `/help` ngay tại kênh đó để xem prefix đã lưu và cảnh báo thiếu quyền. Kiểm tra role Bổng Ngoo có quyền xem kênh, gửi tin nhắn, đọc lịch sử và nhúng liên kết. Trong luồng cần thêm quyền gửi tin nhắn trong luồng.
+
 ## 📊 Theo Dõi Tiến Độ Phát Triển (Development Tracker)
 
 | Giai đoạn | Hạng mục | Trạng thái | Tài liệu / Plan |
