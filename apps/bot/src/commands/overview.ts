@@ -45,14 +45,14 @@ function buildBoundedDormantChunks(
   maxFieldChars: number = MAX_OVERVIEW_FIELD_CHARS,
 ): string[] {
   if (dormantMembers.length === 0) {
-    return ['✅ Không có thành viên vắng >= 3 trận liên tiếp.'];
+    return ['✅ Không có thành viên vắng từ 3 trận liên tiếp.'];
   }
 
   let displayCount = Math.min(dormantMembers.length, MAX_DORMANT_DISPLAY);
   while (displayCount > 0) {
     const lines = dormantMembers.slice(0, displayCount).map((member) => {
       const name = member.ign
-        ? `**${member.ign}** (<@${member.discordUserId}>)`
+        ? `**${member.ign}** <@${member.discordUserId}>`
         : `<@${member.discordUserId}>`;
       return `• ${member.emojiMarkup} ${name} — vắng **${member.consecutiveMisses}** trận liên tiếp`;
     });
@@ -67,7 +67,7 @@ function buildBoundedDormantChunks(
     displayCount -= 1;
   }
 
-  return [`*Có ${dormantMembers.length} thành viên vắng >= 3 trận liên tiếp.*`];
+  return [`*Có ${dormantMembers.length} thành viên vắng từ 3 trận liên tiếp.*`];
 }
 
 export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[] {
@@ -78,7 +78,7 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
       ? report.recentTrends.map((t) => {
           const unix = Math.floor(t.startAt.getTime() / 1000);
           const bar = renderProgressBar(t.presentCount, summary.totalActiveMembers, 8);
-          return `• <t:${unix}:d> **${t.title.slice(0, 28)}**: \`${bar}\` **${t.attendancePct.toFixed(1)}%** (${t.presentCount}/${summary.totalActiveMembers})`;
+          return `• <t:${unix}:d> **${t.title.slice(0, 28)}**: \`${bar}\` **${t.attendancePct.toFixed(1)}%** · ${t.presentCount}/${summary.totalActiveMembers}`;
         })
       : ['*Chưa có trận hoàn tất để tính xu hướng 4 tuần.*'];
 
@@ -86,19 +86,19 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
     report.sectDistribution.length > 0
       ? report.sectDistribution.map((sect) => {
           const bar = renderProgressBar(sect.count, summary.totalActiveMembers, 10);
-          return `${sect.emojiMarkup} **${sect.className}**: \`${bar}\` **${sect.count}** (${sect.pct.toFixed(1)}%)`;
+          return `${sect.emojiMarkup} **${sect.className}**: \`${bar}\` **${sect.count}** · ${sect.pct.toFixed(1)}%`;
         })
       : ['*Chưa có dữ liệu lưu phái.*'];
 
   const shortageLines: string[] = [];
   if (summary.shortageWarnings.includes('HEALER')) {
-    shortageLines.push('🚨 Thiếu **Tố Vấn / Healer** (< 12% quân số hoặc = 0)');
+    shortageLines.push('🚨 Thiếu **Tố Vấn / Healer** · Chưa đủ 12% quân số');
   }
   if (summary.shortageWarnings.includes('TANK')) {
-    shortageLines.push('🚨 Thiếu **Thiết Y / Tank** (< 10% quân số hoặc = 0)');
+    shortageLines.push('🚨 Thiếu **Thiết Y / Tank** · Chưa đủ 10% quân số');
   }
   if (shortageLines.length === 0) {
-    shortageLines.push('✅ Tỷ lệ Healer (>= 12%) và Tank (>= 10%) đạt chuẩn.');
+    shortageLines.push('✅ Bang mình đủ trị liệu và đỡ đòn rồi nha!');
   }
 
   const topLeaderLines =
@@ -107,13 +107,13 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
           const medal =
             idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `**#${idx + 1}**`;
           const name = leader.ign ? `**${leader.ign}**` : `<@${leader.discordUserId}>`;
-          return `${medal} ${leader.emojiMarkup} ${name} — **${leader.earnedPoints}** điểm (BC: ${leader.bcCount}, Scrim: ${leader.scrimCount})`;
+          return `${medal} ${leader.emojiMarkup} ${name} — **${leader.earnedPoints}** điểm · BC ${leader.bcCount} · Scrim ${leader.scrimCount}`;
         })
       : ['*Chưa phát sinh điểm chuyên cần trong mùa này.*'];
 
   const sheetLinkText = report.googleSheetUrl
     ? `[Mở Google Sheets Online](${report.googleSheetUrl}) • Đồng bộ tự động: **${report.sheetSyncEnabled ? 'Đang bật' : 'Tạm tắt'}**`
-    : '*Chưa liên kết Google Sheet (chạy `/setup sheet <url>`).*';
+    : '*Kết nối Google Sheets bằng `/setup sheet`.*';
 
   const sectChunks = chunkEmbedLines(sectLines, MAX_OVERVIEW_FIELD_CHARS).slice(
     0,
@@ -131,7 +131,7 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
 
   const fields: EmbedFieldSpec[] = [
     {
-      name: '👥 Quân số Active',
+      name: '👥 Quân số',
       value: `**${summary.totalActiveMembers}** hồ sơ`,
       inline: true,
     },
@@ -141,8 +141,8 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
       inline: true,
     },
     {
-      name: '🏆 Thành tích (W/L/D)',
-      value: `**${summary.winCount}W - ${summary.lossCount}L - ${summary.drawCount}D** (${summary.winRatePct.toFixed(1)}%)`,
+      name: '🏆 Thắng · Thua · Hòa',
+      value: `**${summary.winCount} · ${summary.lossCount} · ${summary.drawCount}**\nThắng ${summary.winRatePct.toFixed(1)}%`,
       inline: true,
     },
     {
@@ -152,11 +152,11 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
     },
     ...mapChunkedFields(
       sectChunks,
-      '⚖️ Phân bố 10 Lưu phái toàn Bang',
+      '⚖️ Lưu phái trong bang',
       '⚖️ Phân bố Lưu phái',
     ),
     {
-      name: '⚠️ Cảnh báo thiếu hụt vai trò',
+      name: '🛡️ Cân bằng đội hình',
       value: shortageLines.join('\n').slice(0, 1024),
       inline: false,
     },
@@ -167,8 +167,8 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
     ),
     ...mapChunkedFields(
       dormantChunks,
-      `💤 Danh sách ngủ đông (vắng >= 3 trận liên tiếp: ${report.dormantMembers.length})`,
-      `💤 Danh sách ngủ đông (vắng >= 3 trận liên tiếp: ${report.dormantMembers.length})`,
+      `💤 Vắng từ 3 trận liên tiếp  ·  ${report.dormantMembers.length} người`,
+      `💤 Vắng từ 3 trận liên tiếp  ·  ${report.dormantMembers.length} người`,
     ),
     {
       name: '📊 Google Sheets Online',
@@ -177,7 +177,7 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
     },
   ];
 
-  const baseTitle = `🏯 Tổng Quan Sức Khỏe Bang Hội — ${report.guildName}`.slice(0, 256);
+  const baseTitle = `🏯 Tổng quan  · ${report.guildName}`.slice(0, 256);
   const description = `Mùa giải hiện tại: \`${report.seasonKey}\` • Dành riêng cho **Bang Chủ**`;
   const buckets = groupFieldsIntoEmbedBuckets(fields, {
     maxEmbedChars: 5200,
@@ -190,10 +190,10 @@ export function buildOverviewEmbeds(report: GuildOverviewReport): EmbedBuilder[]
     if (idx === 0) {
       embed.setTitle(baseTitle).setDescription(description).setTimestamp();
     } else {
-      embed.setTitle(`${baseTitle.slice(0, 230)} (${idx + 1}/${arr.length})`);
+      embed.setTitle(`${baseTitle.slice(0, 230)} · ${idx + 1}/${arr.length}`);
     }
     const pageSuffix = arr.length > 1 ? ` • Trang ${idx + 1}/${arr.length}` : '';
-    embed.setFooter({ text: `Bổng Ngoo (Tố Vấn) • /overview (Guild Master)${pageSuffix}` });
+    embed.setFooter({ text: `Bổng Ngoo • Tổng quan bang${pageSuffix}` });
     return embed;
   });
 }

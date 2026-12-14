@@ -949,7 +949,7 @@ describe('Points Service, Multi-Room Voice Check-in & /points Command', () => {
     expect(replyArg.components).toHaveLength(1);
     const btnJson = replyArg.components![0]!.toJSON().components[0]!;
     expect(btnJson.custom_id).toBe(`evt:noshow-confirm:${event.id}`);
-    expect(btnJson.label).toBe('Xác nhận trừ điểm No-Show');
+    expect(btnJson.label).toBe('Xác nhận trừ điểm người vắng');
     expect(btnJson.style).toBe(ButtonStyle.Danger);
   });
 

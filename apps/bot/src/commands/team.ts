@@ -131,11 +131,11 @@ async function handleTeamInit(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`🛡️ Đã Khởi Tạo ${created.length} Tổ Đội — ${event.title}`)
+    .setTitle(`🛡️ Tạo xong ${created.length} tổ  ·  ${event.title}`)
     .setDescription(
       `Mã sự kiện: \`${event.id.slice(0, 8)}\` • Dùng \`/team auto-balance\` để tự động chia đội hình.`,
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • /team init' })
+    .setFooter({ text: 'Bổng Ngoo  • /team init' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -189,15 +189,15 @@ async function handleTeamAutoBalance(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`⚖️ Đã Chia Tổ Tự Động — ${event.title}`)
+    .setTitle(`⚔️ Bổng chia đội xong rồi  ·  ${event.title}`)
     .setDescription(
       [
-        `👥 Đã xếp vào tổ đội: **${totalAssigned}** thành viên (\`CONFIRMED\`)`,
-        `🪑 Dự bị / Chờ xếp: **${balanced.reserves.length}**`,
-        `📢 Dùng \`/team publish\` để đăng bảng đội hình hoàn chỉnh ra kênh.`,
+        `👥 Chính thức  ·  **${totalAssigned}** người`,
+        `🪑 Chờ xếp tổ  ·  **${balanced.reserves.length}** người`,
+        `Ưng đội hình này rồi thì gõ \`/team publish\` để Bổng đăng nha!`,
       ].join('\n'),
     )
-    .setFooter({ text: `Bổng Ngoo (Tố Vấn) • ID: ${event.id.slice(0, 8)}` })
+    .setFooter({ text: `Bổng Ngoo  • ID: ${event.id.slice(0, 8)}` })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -253,11 +253,11 @@ async function handleTeamMove(
     isLeaderOpt === true
       ? ' và phong làm 👑 **Đội trưởng**'
       : isLeaderOpt === false
-        ? ' (đã gỡ quyền Đội trưởng)'
+        ? ' · Đã gỡ quyền đội trưởng'
         : '';
 
   await interaction.editReply({
-    content: `✅ Đã chuyển <@${targetUser.id}> vào **Tổ Đội ${moved.squadIndex}** (Vị trí **#${moved.slotIndex}**)${leaderNote} cho trận **${event.title}** (\`${event.id.slice(0, 8)}\`).`,
+    content: `✅ **${event.title}**  ·  \`${event.id.slice(0, 8)}\`\nBổng đã chuyển <@${targetUser.id}> vào **tổ ${moved.squadIndex}**, vị trí **#${moved.slotIndex}**${leaderNote}.`,
   });
 }
 
@@ -327,8 +327,8 @@ async function handleTeamPublish(
 
   await interaction.editReply({
     content: link
-      ? `📣 Đã công bố đội hình **${event.title}** (${roster.squads.length} tổ đội) tại <#${firstChannelId}>: [Xem tin nhắn](${link})`
-      : `📣 Đã công bố đội hình **${event.title}** (${roster.squads.length} tổ đội) tại <#${firstChannelId}>.`,
+      ? `📣 Bổng đã đăng **${roster.squads.length} tổ** của trận **${event.title}** tại <#${firstChannelId}>: [Xem tin nhắn](${link})`
+      : `📣 Bổng đã đăng **${roster.squads.length} tổ** của trận **${event.title}** tại <#${firstChannelId}>.`,
   });
 }
 

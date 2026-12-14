@@ -120,28 +120,28 @@ async function handleSetupInit(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('🌸 Bổng Ngoo — Khởi Tạo Bang Hội Hoàn Tất')
+    .setTitle('🌸 Bang mình sẵn sàng rồi nè!')
     .setDescription(
-      `Đã thiết lập dữ liệu mặc định và 10 lưu phái Nghịch Thủy Hàn cho **${guildName}**.`,
+      `Bổng đã chuẩn bị 10 lưu phái và cài đặt ban đầu cho **${guildName}**.`,
     )
     .addFields(
       {
-        name: 'Kỳ tích điểm hiện tại',
-        value: `\`${savedGuild?.activeSeasonKey ?? 'Hiện tại'}\` (UTC+7)`,
+        name: '🗓️ Mùa hiện tại',
+        value: `\`${savedGuild?.activeSeasonKey ?? 'Hiện tại'}\` · UTC+7`,
         inline: true,
       },
       {
-        name: 'Prefix gọi bot',
-        value: `\`${savedGuild?.commandPrefix ?? DEFAULT_COMMAND_PREFIX}\` *(đổi bằng \`/setup prefix\`)*`,
+        name: '🌸 Gọi Bổng bằng',
+        value: `\`${savedGuild?.commandPrefix ?? DEFAULT_COMMAND_PREFIX}\` · Đổi bằng \`/setup prefix\``,
         inline: true,
       },
       {
-        name: 'Logo Lưu Phái (App Emojis)',
+        name: '🎨 Logo lưu phái',
         value: emojiSummary,
         inline: false,
       },
       {
-        name: 'Phân quyền 3 cấp',
+        name: '👑 Vai trò trong bang',
         value: [
           `• Bang Chủ: ${formatMentionOrUnset(savedGuild?.guildMasterRoleId, 'role')}`,
           `• Officer / Leader: ${formatMentionOrUnset(savedGuild?.officerRoleId, 'role')}`,
@@ -158,7 +158,7 @@ async function handleSetupInit(
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Dùng /class list để xem 10 lưu phái' })
+    .setFooter({ text: 'Bổng Ngoo  • Dùng /class list để xem 10 lưu phái' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });
@@ -209,16 +209,16 @@ async function handleSetupSheet(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('📊 Bổng Ngoo — Liên Kết Google Sheets (Excel Online)')
+    .setTitle('📊 Google Sheets của bang')
     .addFields(
       {
-        name: 'Spreadsheet ID',
+        name: 'Mã bảng tính',
         value: `\`${sheetId}\``,
         inline: true,
       },
       {
         name: 'Trạng thái đồng bộ',
-        value: enabled ? '🟢 Đang bật (Realtime debounce 4s)' : '⏸️ Đang tạm tắt',
+        value: enabled ? '🟢 Tự động cập nhật' : '⏸️ Đang tạm tắt',
         inline: true,
       },
       {
@@ -232,7 +232,7 @@ async function handleSetupSheet(
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Chỉ Bang Chủ mới thấy cấu hình này' })
+    .setFooter({ text: 'Bổng Ngoo  • Chỉ Bang Chủ mới thấy cấu hình này' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });
@@ -265,9 +265,9 @@ async function handleSetupPrefix(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('🌸 Bổng Ngoo — Đã Cập Nhật Prefix Gọi Bot')
+    .setTitle('🌸 Bổng nhớ rồi nha!')
     .setDescription(
-      `Prefix của **${guildName}** đã được đổi từ \`${result.previousPrefix}\` sang \`${result.prefix}\`.`,
+      `Ở **${guildName}**, từ giờ gọi Bổng bằng \`${result.prefix}\` thay cho \`${result.previousPrefix}\` nha!`,
     )
     .addFields(
       {
@@ -281,7 +281,6 @@ async function handleSetupPrefix(
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Đã lưu prefix cho server này' })
     .setTimestamp();
 
   await interaction.editReply({ content: prefixChannelNotice(interaction), embeds: [embed] });

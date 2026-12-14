@@ -72,7 +72,7 @@ export const debugCommand: SlashCommandModule = {
     const isHealthy = gateway.connected && db.connected;
     const embed = new EmbedBuilder()
       .setColor(isHealthy ? BONG_NGOO_ACCENT_COLOR : 0xd97706)
-      .setTitle('🩺 Bổng Ngoo — Chẩn Đoán Sức Khỏe Hệ Thống')
+      .setTitle(isHealthy ? '🌱 Discord và dữ liệu đều ổn nè!' : '⚠️ Bổng đang gặp lỗi kết nối')
       .addFields(
         {
           name: 'Discord Gateway',
@@ -96,14 +96,14 @@ export const debugCommand: SlashCommandModule = {
           name: 'Google Sheets Sync',
           value: [
             `Trạng thái: ${sheets.enabled ? '🟢 Đang bật' : '⚪ Chưa bật'}`,
-            `Hàng đợi guild: **${sheets.pendingGuilds}**`,
-            `Sync gần nhất: ${sheets.lastSyncAt ?? '*Chưa có*'}`,
+            `Số bang đang chờ: **${sheets.pendingGuilds}**`,
+            `Lần đồng bộ gần nhất: ${sheets.lastSyncAt ?? '*Chưa có*'}`,
             ...(sheets.lastError ? [`Lỗi: \`${sheets.lastError.slice(0, 120)}\``] : []),
           ].join('\n'),
           inline: false,
         },
         {
-          name: 'Voice TTS (DAVE E2EE)',
+          name: 'Voice TTS · DAVE E2EE',
           value: [
             `DAVE: ${voice.daveReady ? '🟢 Sẵn sàng' : '⚪ Chưa khởi tạo'}`,
             `Kết nối Voice: **${voice.activeConnections}** • Queue: **${queuedVoiceCount}**`,
@@ -119,11 +119,11 @@ export const debugCommand: SlashCommandModule = {
           inline: true,
         },
         {
-          name: 'Nhật ký lỗi gần đây (Ring Buffer)',
+          name: 'Nhật ký lỗi gần đây',
           value:
             recentErrors.length === 0
               ? '🟢 **0** lỗi trong 100 log gần nhất'
-              : `⚠️ **${recentErrors.length}** lỗi gần nhất\nMới nhất (${latestError?.module ?? 'app'}): \`${(latestError?.msg ?? '').slice(0, 140)}\``,
+              : `⚠️ **${recentErrors.length}** lỗi gần nhất\nMới nhất · ${latestError?.module ?? 'app'}: \`${(latestError?.msg ?? '').slice(0, 140)}\``,
           inline: false,
         },
       )

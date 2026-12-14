@@ -15,6 +15,7 @@ import {
   fetchGuildClasses,
   fetchGuildRow,
   parseHexColor,
+  ROLE_BADGES,
   respondClassAutocomplete,
   toAppEmojiManager,
 } from './helpers.js';
@@ -25,28 +26,21 @@ const ALLOWED_LOGO_CONTENT_TYPES = new Set(['image/png', 'image/webp', 'image/jp
 const MAX_LOGO_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export function buildClassListEmbed(classes: readonly GameClassRow[]): EmbedBuilder {
-  const lines = classes.map(
-    (cls) =>
-      `${cls.emojiMarkup} **${cls.nameVi}** (\`${cls.code}\`) — \`${cls.roleGroup}\` — ${
-        cls.isActive ? '✅ Đang bật' : '⏸️ Đang ẩn'
-      }`,
-  );
-  const chunks = chunkEmbedLines(lines, 1000);
-
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`⚔️ Danh Sách Lưu Phái Bang Hội (${classes.length})`)
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Dùng /class set-logo để đổi logo từng phái' })
-    .setTimestamp();
+    .setAuthor({ name: 'Bổng Ngoo  •  Lưu phái' })
+    .setTitle(`${classes.filter(cls => cls.isActive).length} phái đang mở`)
+    .setFooter({ text: 'Chọn phái cho nhân vật bằng /profile set' });
 
-  chunks.forEach((chunk, idx) => {
-    embed.addFields({
-      name: chunks.length === 1 ? 'Lưu phái hiện có' : `Lưu phái (Phần ${idx + 1})`,
-      value: chunk,
-      inline: false,
-    });
-  });
-
+  for (const [role, label] of Object.entries(ROLE_BADGES)) {
+    const lines = classes.filter(cls => cls.roleGroup === role).map(cls =>
+      `${cls.emojiMarkup} **${cls.nameVi}**  \`${cls.code}\`${cls.isActive ? '' : ' · Đang ẩn'}`,
+    );
+    if (!lines.length) continue;
+    for (const value of chunkEmbedLines(lines, 1000)) {
+      embed.addFields({ name: label, value, inline: true });
+    }
+  }
   return embed;
 }
 
@@ -91,7 +85,7 @@ async function handleClassAdd(
 
   if (nameVi.length === 0 || nameVi.length > 40) {
     await interaction.reply({
-      content: '⚠️ Tên hiển thị tiếng Việt (`name_vi`) phải từ 1 đến 40 ký tự.',
+      content: '⚠️ Tên hiển thị tiếng Việt phải từ 1 đến 40 ký tự.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -110,7 +104,7 @@ async function handleClassAdd(
   const guildRow = await fetchGuildRow(ctx.db, guildId);
   if (!guildRow) {
     await interaction.editReply({
-      content: '⚠️ Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước nhé!',
+      content: '🌱 Nhờ Bang Chủ chạy `/setup init` để Bổng chuẩn bị cho bang mình nha!',
     });
     return;
   }
@@ -140,8 +134,8 @@ async function handleClassAdd(
     .setColor(parseHexColor(colorHex))
     .setTitle('✅ Đã Thêm Lưu Phái Mới')
     .addFields(
-      { name: 'Lưu phái', value: `${fallbackEmoji} **${nameVi}** (\`${code}\`)`, inline: true },
-      { name: 'Nhóm vai trò', value: `\`${roleGroup}\``, inline: true },
+      { name: 'Lưu phái', value: `${fallbackEmoji} **${nameVi}** · \`${code}\``, inline: true },
+      { name: 'Nhóm vai trò', value: ROLE_BADGES[roleGroup], inline: true },
       { name: 'Màu nhận diện', value: `\`${colorHex.toUpperCase()}\``, inline: true },
     )
     .setFooter({ text: 'Dùng /class set-logo để tải ảnh logo PNG/WebP riêng cho phái này' });
@@ -197,7 +191,7 @@ async function handleClassSetLogo(
   const response = await fetch(attachment.url);
   if (!response.ok) {
     await interaction.editReply({
-      content: `⚠️ Không thể tải ảnh từ Discord CDN (HTTP ${response.status}).`,
+      content: `⚠️ Không thể tải ảnh từ Discord • HTTP ${response.status}.`,
     });
     return;
   }
@@ -221,16 +215,16 @@ async function handleClassSetLogo(
 
   const embed = new EmbedBuilder()
     .setColor(parseHexColor(targetClass.colorHex))
-    .setTitle('🎨 Đã Cập Nhật Logo Lưu Phái')
+    .setTitle(`🎨 Logo mới của ${targetClass.nameVi}`)
     .setDescription(
-      `Logo cho **${targetClass.nameVi}** (\`${code}\`) đã được tối ưu 128×128 PNG và đồng bộ lên Discord Application Emojis.`,
+      `Bổng đã lưu logo \`${code}\` lên Discord dưới dạng PNG 128 × 128.`,
     )
     .addFields(
       { name: 'Emoji mới', value: `${replaced.emojiMarkup} \`${replaced.emojiMarkup}\``, inline: true },
       { name: 'App Emoji ID', value: `\`${replaced.appEmojiId}\``, inline: true },
     )
     .setThumbnail(replaced.logoUrl)
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Logo mới sẽ hiển thị ngay trong điểm danh & hồ sơ' })
+    .setFooter({ text: 'Logo mới sẽ hiện khi mở hồ sơ hoặc cập nhật bảng điểm danh.' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });
@@ -261,7 +255,7 @@ async function handleClassToggle(
   }
 
   await interaction.editReply({
-    content: `${row.emojiMarkup} Lưu phái **${row.nameVi}** (\`${row.code}\`) đã được chuyển sang trạng thái ${
+    content: `${row.emojiMarkup} **${row.nameVi}** · \`${row.code}\`  ·  ${
       active ? '✅ **Đang bật**' : '⏸️ **Đang ẩn**'
     }.`,
   });

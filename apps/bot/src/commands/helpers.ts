@@ -10,6 +10,15 @@ import {
 } from '@nth/db';
 import type { AppEmojiManagerLike } from '../services/emoji-sync.service.js';
 
+export const ROLE_BADGES = {
+  TANK: '🛡️ Đỡ đòn',
+  MELEE_DPS: '⚔️ Cận chiến',
+  RANGED_DPS: '🏹 Tầm xa',
+  ASSASSIN: '🗡️ Sát thủ',
+  HEALER: '🌿 Trị liệu',
+  FLEX: '🪭 Linh hoạt',
+} satisfies Record<GameClassRow['roleGroup'], string>;
+
 export const BONG_NGOO_ACCENT_COLOR = 0xec4899;
 export const MAX_MESSAGE_EMBED_CHARS = 5850;
 

@@ -1,12 +1,15 @@
 import {
+  ActionRowBuilder,
   EmbedBuilder,
+  StringSelectMenuBuilder,
+  type StringSelectMenuInteraction,
   MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { DEFAULT_COMMAND_PREFIX, formatPrefixUsage } from '@nth/shared';
 import { prefixChannelNotice } from '../services/prefix.service.js';
-import type { BotContext, SlashCommandModule } from '../types.js';
+import type { BotContext, ComponentHandler, SlashCommandModule } from '../types.js';
 import { BONG_NGOO_ACCENT_COLOR, fetchGuildRow } from './helpers.js';
 
 export type HelpCategory = 'all' | 'member' | 'officer' | 'gm' | 'prefix';
@@ -20,115 +23,127 @@ export function normalizeHelpCategory(raw?: string | null): HelpCategory {
   return 'all';
 }
 
-/**
- * Build the Bổng Ngoo help embed for both `/help` and `<prefix> help`.
- */
+const HELP_PAGES = {
+  all: { label: 'Trang chính', emoji: '🌸', color: BONG_NGOO_ACCENT_COLOR },
+  prefix: { label: 'Lệnh nhanh', emoji: '⚡', color: 0xf1af47 },
+  member: { label: 'Thành viên', emoji: '🍃', color: 0x36b396 },
+  officer: { label: 'Điều hành trận', emoji: '⚔️', color: 0x7289da },
+  gm: { label: 'Bang Chủ', emoji: '👑', color: 0xa47adb },
+} satisfies Record<HelpCategory, { label: string; emoji: string; color: number }>;
+
 export function buildHelpEmbed(
   rawPrefix: string | null | undefined,
   category: HelpCategory = 'all',
   botAvatarUrl?: string | null,
 ): EmbedBuilder {
   const prefix = rawPrefix?.trim() || DEFAULT_COMMAND_PREFIX;
-  const exHelp = formatPrefixUsage(prefix, 'help');
-  const exPing = formatPrefixUsage(prefix, 'ping');
-  const exClass = formatPrefixUsage(prefix, 'class');
-  const exEvent = formatPrefixUsage(prefix, 'event');
-  const exProfile = formatPrefixUsage(prefix, 'profile [@user]');
-  const exStats = formatPrefixUsage(prefix, 'stats');
-  const exTop = formatPrefixUsage(prefix, 'top');
-  const exOverview = formatPrefixUsage(prefix, 'overview');
-  const exPrefix = formatPrefixUsage(prefix, 'prefix <mới>');
-
+  const cmd = (name: string) => `\`${formatPrefixUsage(prefix, name)}\``;
+  const page = HELP_PAGES[category];
   const embed = new EmbedBuilder()
-    .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('🌸 Bổng Ngoo (Phái Tố Vấn) — Sổ Tay Lệnh Bang Hội')
-    .setDescription(
-      [
-        `Chào đồng đạo! Bổng Ngoo hỗ trợ quản lý **Bang Chiến / Scrim Nghịch Thủy Hàn**, điểm danh, xếp đội 6 người, tích điểm và đồng bộ **Google Sheets**.`,
-        `• **Slash Command:** gõ \`/\` để có gợi ý đầy đủ & form thao tác.`,
-        `• **Prefix hiện tại của server:** \`${prefix}\` *(ví dụ: \`${exHelp}\`, \`${exClass}\` — Bang Chủ đổi bằng \`/setup prefix\` hoặc \`${exPrefix}\`)*`,
-      ].join('\n'),
-    )
-    .setFooter({
-      text: `Bổng Ngoo (Tố Vấn) • Prefix: ${prefix} • Dùng /help nhom:<mục> để lọc nhanh`,
-    })
-    .setTimestamp();
+    .setColor(page.color)
+    .setTitle(category === 'all' ? '🌸 Sổ tay của Bổng Ngoo' : `${page.emoji} ${page.label}`)
+    .setDescription(category === 'all'
+      ? `Gọi \`${prefix}\` là Bổng có mặt! Muốn xem kỹ phần nào thì chọn ở dưới nha.`
+      : `Gọi Bổng bằng \`${prefix}\`  •  Mở sổ tay bằng ${cmd('help')}`)
+    .setFooter({ text: 'Bổng Ngoo  •  Nghịch Thủy Hàn' });
 
-  if (botAvatarUrl) {
-    embed.setThumbnail(botAvatarUrl);
+  if (botAvatarUrl) embed.setThumbnail(botAvatarUrl);
+  if (category === 'all') {
+    return embed.addFields(
+      { name: '⚡ Lệnh nhanh', value: `${cmd('event')} Lịch bang · ${cmd('top')} Xếp hạng\n${cmd('class')} Lưu phái · ${cmd('stats')} Điểm của mình` },
+      { name: '🍃 Thành viên', value: '`/profile set` Tạo hồ sơ · `/profile view` Xem hồ sơ' },
+      { name: '⚔️ Điều hành trận', value: '`/event create` Lên lịch · `/team auto-balance` Chia đội' },
+      { name: '👑 Bang Chủ', value: '`/setup init` Cài đặt bang · `/setup prefix` Đổi cách gọi Bổng' },
+    );
   }
 
-  const memberField = {
-    name: '👤 Thành Viên (Ai cũng dùng được)',
-    value: [
-      '• `/help [nhom]` — Xem sổ tay lệnh (lọc theo nhóm)',
-      '• `/profile set` — Đăng ký IGN, Lưu phái chính/phụ & Công lực',
-      '• `/profile view [user]` — Xem hồ sơ nhân vật',
-      '• `/class list` — Xem 10 lưu phái Nghịch Thủy Hàn & logo',
-      '• `/event list` — Xem lịch Bang Chiến / Scrim sắp tới',
-      '• `/stats me` — Xem điểm chuyên cần, số dư đổi quà & hạng cá nhân',
-      '• `/points leaderboard` • `/points history` — BXH & lịch sử điểm',
-    ].join('\n'),
-    inline: false,
+  const guides = {
+    prefix: [
+      `${cmd('help')} Xem sổ tay · Thêm \`member\`, \`officer\`, \`gm\` hoặc \`prefix\` để lọc`,
+      `${cmd('ping')} Kiểm tra độ trễ`,
+      `${cmd('class')} hoặc ${cmd('phai')} Xem lưu phái`,
+      `${cmd('event')} hoặc ${cmd('lich')} Xem lịch bang`,
+      `${cmd('profile')} Xem hồ sơ của mình hoặc tag bạn cùng bang để xem hồ sơ của họ`,
+      `${cmd('stats')} Xem điểm và thứ hạng`,
+      `${cmd('top')} hoặc ${cmd('rank')} Xem top 10 chuyên cần`,
+      `${cmd('overview')} Bang Chủ xem tổng quan bang`,
+      `${cmd('prefix')} Xem cách gọi Bổng · Bang Chủ thêm prefix mới phía sau để đổi`,
+    ],
+    member: [
+      '`/profile set` Tạo hoặc sửa hồ sơ nhân vật',
+      '`/profile view` Xem hồ sơ của mình hoặc bạn cùng bang',
+      '`/class list` Xem các lưu phái',
+      '`/event list` Tìm lịch trận và bảng điểm danh',
+      '`/stats me` Xem điểm và thứ hạng của mình',
+      '`/points leaderboard` Xem bảng xếp hạng',
+      '`/points history` Xem lịch sử cộng trừ điểm',
+    ],
+    officer: [
+      '`/event create` · `/event remind` Tạo lịch và nhắc cả bang',
+      '`/event lock` · `/event result` Khóa điểm danh và chốt kết quả',
+      '`/event checkin-voice` Chấm công và rà người vắng trước khi trừ điểm',
+      '`/event pin-sheet` Ghim trận chính lên Google Sheets',
+      '`/team init` · `/team auto-balance` Tạo tổ và chia đội',
+      '`/team move` · `/team publish` Chuyển người và đăng đội hình',
+      '`/class add` · `/class set-logo` · `/class toggle` Quản lý lưu phái',
+      '`/points adjust` Thưởng, phạt hoặc đổi quà',
+      '`/stats leader` Xem thống kê trận',
+      '`/export excel` · `/export sync-sheet` Xuất Excel hoặc đồng bộ Sheets',
+    ],
+    gm: [
+      '`/setup init` Khởi tạo bang và phân quyền',
+      '`/setup prefix` Đổi cách gọi Bổng, mặc định là `boo`',
+      '`/setup sheet` Kết nối Google Sheets',
+      '`/points rules` · `/points new-season` Chỉnh quy tắc điểm và mở mùa mới',
+      '`/overview` Xem tổng quan bang',
+      '`/debug health` Kiểm tra kết nối và lỗi gần đây',
+    ],
   };
-
-  const officerField = {
-    name: '⚔️ Officer / Leader (Điều hành Bang Chiến)',
-    value: [
-      '• `/event create` • `lock` • `complete` • `remind` — Tạo lịch, khóa sổ, chốt trận, réo điểm danh',
-      '• `/event checkin-voice` • `noshow` — Chấm công Voice đa phòng & xử lý No-Show',
-      '• `/team auto-balance` • `swap` • `set-lane` • `publish` — Tự chia tổ 6 người & đăng đội hình',
-      '• `/class add` • `set-logo` • `toggle` — Quản lý lưu phái & tải logo tùy chỉnh',
-      '• `/points adjust` — Thưởng / phạt / đổi quà cho thành viên',
-      '• `/export excel` • `sheet-sync` • `/stats leader` — Xuất `.xlsx`, đồng bộ Sheets & thống kê trận',
-    ].join('\n'),
-    inline: false,
-  };
-
-  const gmField = {
-    name: '🏯 Bang Chủ / Guild Master (Hệ thống)',
-    value: [
-      '• `/setup init` — Khởi tạo bang, phân quyền 3 cấp & đồng bộ 10 logo',
-      '• `/setup prefix <prefix>` — Đổi prefix gọi bot của server (mặc định: `boo`)',
-      '• `/setup sheet <url>` — Liên kết Google Sheets (Excel Online) realtime',
-      '• `/points rules` • `season-rollover` — Cấu hình quy tắc điểm & kết chuyển mùa',
-      '• `/overview` — Dashboard tổng quan sức khỏe Bang hội',
-      '• `/debug health` • `logs` — Kiểm tra trạng thái Bot / DB & log hệ thống',
-    ].join('\n'),
-    inline: false,
-  };
-
-  const prefixField = {
-    name: `⚡ Lệnh Nhanh Bằng Prefix (\`${prefix}\`)`,
-    value: [
-      `• \`${prefix}\` — Gọi Bổng Ngoo chào & xem prefix hiện tại`,
-      `• \`${exHelp}\` *(thêm \`member\` / \`officer\` / \`gm\` / \`prefix\`)* — Xem sổ tay lệnh`,
-      `• \`${exPing}\` — Kiểm tra độ trễ Discord & Database`,
-      `• \`${exClass}\` *(hoặc \`phai\`)* — Danh sách lưu phái bang`,
-      `• \`${exEvent}\` *(hoặc \`lich\`)* — Lịch Bang Chiến / Scrim đang mở`,
-      `• \`${exProfile}\` — Xem hồ sơ IGN, phái & công lực`,
-      `• \`${exStats}\` — Xem điểm chuyên cần & hạng cá nhân`,
-      `• \`${exTop}\` *(hoặc \`rank\`)* — Top 10 BXH chuyên cần mùa`,
-      `• \`${exOverview}\` — Tổng quan Bang hội *(Bang Chủ)*`,
-      `• \`${exPrefix}\` — Đổi prefix gọi bot *(Bang Chủ)*`,
-    ].join('\n'),
-    inline: false,
-  };
-
-  if (category === 'member') {
-    embed.addFields(memberField);
-  } else if (category === 'officer') {
-    embed.addFields(officerField);
-  } else if (category === 'gm') {
-    embed.addFields(gmField);
-  } else if (category === 'prefix') {
-    embed.addFields(prefixField);
-  } else {
-    embed.addFields(memberField, officerField, gmField, prefixField);
-  }
-
-  return embed;
+  return embed.addFields({
+    name: category === 'prefix' ? 'Gõ thẳng trong chat' : 'Chọn lệnh bằng dấu /',
+    value: guides[category].join('\n'),
+  });
 }
+
+export function buildHelpPage(prefix: string, category: HelpCategory, avatar?: string | null) {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId('help:page')
+    .setPlaceholder('Bạn muốn xem phần nào?')
+    .addOptions(Object.entries(HELP_PAGES).map(([value, { label, emoji }]) => ({
+      label, value, emoji: { name: emoji }, default: value === category,
+    })));
+  return {
+    embeds: [buildHelpEmbed(prefix, category, avatar)],
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+  };
+}
+
+async function loadHelpPage(
+  interaction: ChatInputCommandInteraction | StringSelectMenuInteraction,
+  ctx: BotContext,
+  category: HelpCategory,
+) {
+  const guildId = interaction.guildId!;
+  const prefix = ctx.prefixCache
+    ? await ctx.prefixCache.get(ctx.db, guildId)
+    : (await fetchGuildRow(ctx.db, guildId))?.commandPrefix?.trim() || DEFAULT_COMMAND_PREFIX;
+  return buildHelpPage(prefix, category, interaction.client.user?.displayAvatarURL?.());
+}
+
+export const helpSelectHandler: ComponentHandler<StringSelectMenuInteraction> = {
+  prefix: 'help:',
+  minTier: 'MEMBER',
+  async execute(interaction, ctx) {
+    // Never replace another member's public help card.
+    if (interaction.message.flags.has(MessageFlags.Ephemeral)) {
+      await interaction.deferUpdate();
+    } else {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    }
+    const category = normalizeHelpCategory(interaction.values[0]);
+    await interaction.editReply(await loadHelpPage(interaction, ctx, category));
+  },
+};
 
 export const helpCommand: SlashCommandModule = {
   minTier: 'MEMBER',
@@ -150,21 +165,9 @@ export const helpCommand: SlashCommandModule = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction, ctx: BotContext): Promise<void> {
-    const guildId = interaction.guildId!;
     const category = normalizeHelpCategory(interaction.options.getString('nhom'));
-
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    const prefix = ctx.prefixCache
-      ? await ctx.prefixCache.get(ctx.db, guildId)
-      : (await fetchGuildRow(ctx.db, guildId))?.commandPrefix?.trim() || DEFAULT_COMMAND_PREFIX;
-
-    const avatarUrl =
-      typeof interaction.client.user?.displayAvatarURL === 'function'
-        ? interaction.client.user.displayAvatarURL()
-        : null;
-
-    const embed = buildHelpEmbed(prefix, category, avatarUrl);
-    await interaction.editReply({ content: prefixChannelNotice(interaction), embeds: [embed] });
+    const page = await loadHelpPage(interaction, ctx, category);
+    await interaction.editReply({ content: prefixChannelNotice(interaction), ...page });
   },
 };

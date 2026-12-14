@@ -5,7 +5,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from 'discord.js';
-import { memberProfiles, type GameClassRow } from '@nth/db';
+import { memberProfiles, type GameClassRow, type MemberProfileRow } from '@nth/db';
 import type { BotContext, SlashCommandModule } from '../types.js';
 import {
   BONG_NGOO_ACCENT_COLOR,
@@ -13,6 +13,7 @@ import {
   matchGuildClass,
   parseHexColor,
   respondClassAutocomplete,
+  ROLE_BADGES,
 } from './helpers.js';
 
 const CLEAR_SECONDARY_KEYWORDS = new Set(['none', 'khong', 'không', '-', 'clear', 'xoa', 'xóa']);
@@ -21,11 +22,28 @@ function formatClassBadge(cls: GameClassRow | undefined): string {
   if (!cls) {
     return '*Chưa chọn*';
   }
-  return `${cls.emojiMarkup} **${cls.nameVi}** (\`${cls.code}\`)`;
+  return `${cls.emojiMarkup} **${cls.nameVi}**`;
 }
 
-function formatCombatPower(combatPower: number): string {
-  return combatPower.toLocaleString('en-US');
+export function buildProfileCard(
+  profile: Pick<MemberProfileRow, 'ign' | 'discordUserId' | 'combatPower' | 'updatedAt'>,
+  primary?: GameClassRow,
+  secondary?: GameClassRow,
+  saved = false,
+): EmbedBuilder {
+  const embed = new EmbedBuilder()
+    .setColor(parseHexColor(primary?.colorHex, BONG_NGOO_ACCENT_COLOR))
+    .setAuthor({ name: primary ? `Hồ sơ bang  •  ${ROLE_BADGES[primary.roleGroup]}` : 'Hồ sơ bang' })
+    .setTitle(profile.ign)
+    .setDescription(`<@${profile.discordUserId}>  ·  ⚔️ **${profile.combatPower.toLocaleString('en-US')}** công lực`)
+    .addFields(
+      { name: 'Phái chính', value: formatClassBadge(primary), inline: true },
+      { name: 'Phái phụ', value: formatClassBadge(secondary), inline: true },
+    )
+    .setFooter({ text: saved ? 'Bổng lưu xong rồi, hẹn gặp ở trận tới nha 🌸' : 'Bổng Ngoo  •  Cập nhật' })
+    .setTimestamp(profile.updatedAt);
+  if (primary?.logoUrl) embed.setThumbnail(primary.logoUrl);
+  return embed;
 }
 
 async function handleProfileSet(
@@ -41,7 +59,7 @@ async function handleProfileSet(
 
   if (rawIgn.length === 0 || rawIgn.length > 40) {
     await interaction.reply({
-      content: '⚠️ Tên nhân vật (IGN) phải từ 1 đến 40 ký tự nha!',
+      content: '⚠️ Đặt tên nhân vật từ 1 đến 40 ký tự giúp Bổng nha!',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -49,7 +67,7 @@ async function handleProfileSet(
 
   if (combatPowerOption !== null && combatPowerOption < 0) {
     await interaction.reply({
-      content: '⚠️ Công lực không thể là số âm.',
+      content: '⚠️ Công lực phải từ 0 trở lên nha!',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -142,22 +160,10 @@ async function handleProfileSet(
       },
     });
 
-  const embed = new EmbedBuilder()
-    .setColor(parseHexColor(primaryClass.colorHex))
-    .setTitle('🌸 Bổng Ngoo — Đã Lưu Hồ Sơ Nhân Vật')
-    .addFields(
-      { name: 'Tên nhân vật (IGN)', value: `**${rawIgn}**`, inline: true },
-      { name: 'Công lực', value: `⚔️ **${formatCombatPower(combatPower)}**`, inline: true },
-      { name: 'Lưu phái chính', value: formatClassBadge(primaryClass), inline: false },
-      { name: 'Lưu phái phụ', value: formatClassBadge(secondaryClass), inline: false },
-    )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Sẵn sàng điểm danh Bang Chiến!' })
-    .setTimestamp();
-
-  if (primaryClass.logoUrl) {
-    embed.setThumbnail(primaryClass.logoUrl);
-  }
-
+  const embed = buildProfileCard(
+    { ign: rawIgn, discordUserId: userId, combatPower, updatedAt: new Date() },
+    primaryClass, secondaryClass, true,
+  );
   await interaction.editReply({ embeds: [embed] });
 }
 
@@ -182,7 +188,7 @@ async function handleProfileView(
 
   if (!profile) {
     await interaction.editReply({
-      content: `🌸 <@${targetUser.id}> chưa khai báo hồ sơ nhân vật. Dùng \`/profile set\` để đăng ký IGN, Lưu phái và Công lực nhé!`,
+      content: `🌸 <@${targetUser.id}> chưa có hồ sơ nè. Dùng \`/profile set\` để Bổng lưu tên, phái và công lực nha!`,
     });
     return;
   }
@@ -190,30 +196,7 @@ async function handleProfileView(
   const allClasses = await fetchGuildClasses(ctx.db, guildId, false);
   const primaryClass = allClasses.find((c) => c.id === profile.primaryClassId);
   const secondaryClass = allClasses.find((c) => c.id === profile.secondaryClassId);
-  const updatedUnix = Math.floor(profile.updatedAt.getTime() / 1000);
-
-  const embed = new EmbedBuilder()
-    .setColor(parseHexColor(primaryClass?.colorHex, BONG_NGOO_ACCENT_COLOR))
-    .setTitle(`🪪 Hồ Sơ Bang Hội — ${profile.ign}`)
-    .setDescription(`Thành viên Discord: <@${targetUser.id}>`)
-    .addFields(
-      { name: 'IGN', value: `**${profile.ign}**`, inline: true },
-      {
-        name: 'Công lực',
-        value: `⚔️ **${formatCombatPower(profile.combatPower)}**`,
-        inline: true,
-      },
-      { name: 'Lưu phái chính', value: formatClassBadge(primaryClass), inline: false },
-      { name: 'Lưu phái phụ', value: formatClassBadge(secondaryClass), inline: false },
-      { name: 'Cập nhật gần nhất', value: `<t:${updatedUnix}:R>`, inline: false },
-    )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Nghịch Thủy Hàn' });
-
-  if (primaryClass?.logoUrl) {
-    embed.setThumbnail(primaryClass.logoUrl);
-  }
-
-  await interaction.editReply({ embeds: [embed] });
+  await interaction.editReply({ embeds: [buildProfileCard(profile, primaryClass, secondaryClass)] });
 }
 
 export const profileCommand: SlashCommandModule = {

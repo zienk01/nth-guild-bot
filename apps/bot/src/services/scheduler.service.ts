@@ -174,13 +174,13 @@ async function dispatchEventReminder(
       ? `\n🔊 Kênh Voice: ${event.voiceChannelIds.map((id) => `<#${id}>`).join(' ')}`
       : '';
   const header = [
-    `🔔 **NHẮC LỊCH TỰ ĐỘNG: ${event.title}**`,
-    `⏰ Bắt đầu: <t:${unix}:F> (<t:${unix}:R>)${voiceHint}${msgLink}`,
+    `🔔 Cả bang ơi, sắp tới giờ **${event.title}** rồi!`,
+    `🕒 <t:${unix}:F>  ·  <t:${unix}:R>${voiceHint}${msgLink}`,
   ].join('\n');
 
   if (signedUpUserIds.length === 0) {
     await channel.send({
-      content: `${header}\n📣 Trận sắp diễn ra! Mọi người bấm nút điểm danh trên bảng sự kiện nha.`,
+      content: `${header}\nAi đi được thì bấm **Tham gia** trên bảng điểm danh giúp Bổng nha!`,
       allowedMentions: { parse: [] },
     });
     return true;

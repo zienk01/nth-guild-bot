@@ -24,6 +24,7 @@ import {
   type MatchResult,
   type SignupStatus,
 } from '@nth/shared';
+import { renderProgressBar } from './analytics.service.js';
 import { BONG_NGOO_ACCENT_COLOR } from '../commands/helpers.js';
 
 export type EventRecord = EventRow;
@@ -315,7 +316,7 @@ export function buildSignupActionRow(
     new ButtonBuilder()
       .setCustomId(`evt:absent:${eventId}`)
       .setLabel('Xin vắng')
-      .setEmoji('❌')
+      .setEmoji('🌙')
       .setStyle(ButtonStyle.Danger)
       .setDisabled(locked),
   );
@@ -332,16 +333,16 @@ function resolveEventEmbedColor(event: EventRecord): number {
   return BONG_NGOO_ACCENT_COLOR;
 }
 
-function formatEventStatusBadge(event: EventRecord): string {
+export function formatEventStatusBadge(event: Pick<EventRecord, 'status'>): string {
   switch (event.status) {
     case 'LOCKED':
-      return '🔒 [ĐÃ KHÓA SỔ]';
+      return '🔒 Đã khóa';
     case 'COMPLETED':
-      return '🏁 [HOÀN TẤT]';
+      return '🏁 Đã kết thúc';
     case 'CANCELLED':
-      return '🚫 [ĐÃ HỦY]';
+      return '🚫 Đã hủy';
     default:
-      return '🟢';
+      return '🟢 Đang mở';
   }
 }
 
@@ -451,57 +452,49 @@ export function renderEventRosterEmbeds(snapshot: EventRosterSnapshot): EmbedBui
 
   const unix = Math.floor(event.startAt.getTime() / 1000);
   const shortId = event.id.slice(0, 8);
-  const baseTitle = truncateText(`${formatEventStatusBadge(event)} ${event.title}`, 230);
-
-  const descriptionLines: string[] = [
-    `📌 **Loại:** ${getEventTypeLabel(event.eventType)}`,
-    `⏰ **Thời gian:** <t:${unix}:F> (<t:${unix}:R>)`,
-  ];
+  const author = `${formatEventStatusBadge(event)}  •  ${getEventTypeLabel(event.eventType)}`;
+  const baseTitle = truncateText(event.title, 230);
+  const descriptionLines = [`🕒 <t:${unix}:F>  ·  <t:${unix}:R>`];
 
   if (event.opponentName) {
-    descriptionLines.push(`⚔️ **Đối thủ:** **${truncateText(event.opponentName, 80)}**`);
+    descriptionLines.push(`⚔️ Gặp **${truncateText(event.opponentName, 80)}**`);
   }
-
   if (event.matchResult !== 'PENDING') {
-    descriptionLines.push(`🏆 **Kết quả:** **${getMatchResultLabel(event.matchResult)}**`);
+    descriptionLines.push(`Kết quả  ·  **${getMatchResultLabel(event.matchResult)}**`);
   }
 
-  const overSignupNote =
-    confirmed.length > event.maxPlayers
-      ? ` *(+${confirmed.length - event.maxPlayers} vượt khung)*`
-      : '';
-  const extraCounts: string[] = [];
-  if (bench.length > 0) extraCounts.push(`Dự bị: **${bench.length}**`);
-  if (late.length > 0) extraCounts.push(`Vào trễ: **${late.length}**`);
-  if (absent.length > 0) extraCounts.push(`Xin vắng: **${absent.length}**`);
-  const extraSummary = extraCounts.length > 0 ? ` • ${extraCounts.join(' • ')}` : '';
-
+  const free = event.maxPlayers - confirmed.length;
+  const capacity = free < 0 ? `Vượt ${-free} chỗ` : free === 0 ? 'Đủ đội hình' : `Còn ${free} chỗ`;
+  const bar = renderProgressBar(confirmed.length, event.maxPlayers);
+  const hint = event.status === 'OPEN' || free < 0 ? `  ·  ${capacity}` : '';
   descriptionLines.push(
-    `👥 **Chính thức:** **${confirmed.length}/${event.maxPlayers}**${overSignupNote}${extraSummary}`,
+    '',
+    `\`${bar}\`  **${confirmed.length}/${event.maxPlayers}**${hint}`,
+    `Dự bị **${bench.length}**  ·  Trễ **${late.length}**  ·  Vắng **${absent.length}**`,
   );
-  descriptionLines.push(`📊 **Lưu phái:** ${buildClassBreakdownText(confirmed, classes)}`);
+  if (confirmed.length) descriptionLines.push('', buildClassBreakdownText(confirmed, classes));
 
   if (event.description) {
     descriptionLines.push(`📝 ${truncateText(event.description, 350)}`);
   }
 
   const description = truncateText(descriptionLines.join('\n'), 3500);
-  const footerPlaceholder = `Bổng Ngoo (Tố Vấn) • ID: ${shortId} • Trang 99/99`;
+  const footerPlaceholder = `Bổng Ngoo  •  Mã trận ${shortId} • Trang 99/99`;
 
   const fields = [
     ...buildSectionFields(
-      `✅ Chính thức (${confirmed.length}/${event.maxPlayers})`,
+      '✅ Chính thức',
       confirmed,
       false,
-      '*Chưa có thành viên điểm danh.*',
+      event.status === 'OPEN' ? '*Ai mở hàng cho Bổng nè? Bấm Tham gia bên dưới nha!*' : '*Chưa có ai đăng ký.*',
     ),
-    ...buildSectionFields(`🪑 Dự bị (${bench.length})`, bench, true),
-    ...buildSectionFields(`⏰ Vào trễ (${late.length})`, late, true),
-    ...buildSectionFields(`❌ Xin vắng (${absent.length})`, absent, true),
+    ...buildSectionFields(`🪑 Dự bị  ·  ${bench.length}`, bench, true),
+    ...buildSectionFields(`⏰ Vào trễ  ·  ${late.length}`, late, true),
+    ...buildSectionFields(`🌙 Xin vắng  ·  ${absent.length}`, absent, true),
   ];
 
   // Reserve JSON wrapper overhead (~45 chars/field * up to 16 fields) + header + timestamp so JSON.stringify stays < 6000.
-  const headerOverhead = baseTitle.length + description.length + footerPlaceholder.length + 780;
+  const headerOverhead = author.length + baseTitle.length + description.length + footerPlaceholder.length + 780;
   const maxEmbedBudget = Math.max(headerOverhead + 1100, 5250);
   const buckets = groupFieldsIntoEmbedBuckets(fields, {
     maxEmbedChars: maxEmbedBudget,
@@ -517,11 +510,11 @@ export function renderEventRosterEmbeds(snapshot: EventRosterSnapshot): EmbedBui
     pageIdx: number,
     totalPages: number,
   ): EmbedBuilder => {
-    const embed = new EmbedBuilder().setColor(color);
+    const embed = new EmbedBuilder().setColor(color).setAuthor({ name: author });
     if (pageIdx === 0) {
       embed.setTitle(baseTitle).setDescription(description).setTimestamp(event.startAt);
     } else {
-      embed.setTitle(truncateText(`${baseTitle} (Trang ${pageIdx + 1}/${totalPages})`, 256));
+      embed.setTitle(truncateText(`${baseTitle} · Trang ${pageIdx + 1}/${totalPages}`, 256));
     }
 
     if (bucketFields.length > 0) {
@@ -529,7 +522,7 @@ export function renderEventRosterEmbeds(snapshot: EventRosterSnapshot): EmbedBui
     }
 
     const pageSuffix = totalPages > 1 ? ` • Trang ${pageIdx + 1}/${totalPages}` : '';
-    embed.setFooter({ text: `Bổng Ngoo (Tố Vấn) • ID: ${shortId}${pageSuffix}` });
+    embed.setFooter({ text: `Bổng Ngoo  •  Mã trận ${shortId}${pageSuffix}` });
     return embed;
   };
 

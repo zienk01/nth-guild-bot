@@ -584,10 +584,10 @@ describe('Squad Management & Web Sync Jobs', () => {
     expect(combinedJson).toContain('👑');
     expect(combinedJson).toContain('<:nth_thiet_y:100000000000000001>');
     expect(combinedJson).toContain('<:nth_to_van:100000000000000006>');
-    expect(combinedJson).toContain('OFFENSE');
-    expect(combinedJson).toContain('DEFENSE');
-    expect(combinedJson).toContain('FLANK');
-    expect(combinedJson).toContain('TOWER');
+    expect(combinedJson).toContain('⚔️ Tấn công');
+    expect(combinedJson).toContain('🛡️ Phòng thủ');
+    expect(combinedJson).toContain('🗡️ Đánh sườn');
+    expect(combinedJson).toContain('🗼 Trụ');
     expect(combinedJson).toContain('TuyenThu_01_1');
     expect(combinedJson).toContain('TuyenThu_10_6');
     expect(combinedJson).toContain('DuBi_1');

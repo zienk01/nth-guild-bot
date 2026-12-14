@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getTableColumns } from 'drizzle-orm';
-import { MessageFlags, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
+import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import {
   aiSettings,
   events,
@@ -11,8 +11,8 @@ import {
   ttsSettings,
 } from '@nth/db';
 import { createLogger, loadEnv } from '@nth/shared';
-import { createCommands } from '../src/commands/index.js';
-import { helpCommand } from '../src/commands/help.js';
+import { createCommandRegistry, createCommands } from '../src/commands/index.js';
+import { buildHelpPage, helpCommand } from '../src/commands/help.js';
 import { RuntimeDiagnostics } from '../src/debug/runtime-state.js';
 import { routeInteraction } from '../src/events/interactionCreate.js';
 import { handlePrefixMessage } from '../src/events/messageCreate.js';
@@ -257,7 +257,7 @@ function makeMember(roleIds: string[] = [], isAdmin = false) {
 }
 
 function makeMessage(content: string, overrides: Record<string, unknown> = {}) {
-  const reply = vi.fn(async () => undefined);
+  const reply = vi.fn(async (_payload: { content?: string; embeds?: unknown[] }) => undefined);
   return {
     id: 'msg-100',
     guildId: 'g1',
@@ -313,8 +313,70 @@ describe('/help Slash Command, /setup prefix & boo Prefix Listener', () => {
     const payload = (interaction.editReply.mock.calls[0] as [{ embeds: Array<{ toJSON(): { title?: string; description?: string; fields?: Array<{ name: string }> } }> }])[0];
     const embedJson = payload.embeds[0].toJSON();
     expect(embedJson.title).toContain('Bổng Ngoo');
+    expect(JSON.stringify(embedJson)).not.toMatch(/[()]/);
     expect(embedJson.description).toContain('`boo`');
     expect(embedJson.fields).toHaveLength(4);
+  });
+
+  it('only suggests registered slash commands and fits long prefixes on every help page', () => {
+    const commands = createCommands();
+    const subcommands = new Set<string>();
+    for (const cmd of commands.values()) {
+      const data = cmd.data.toJSON();
+      for (const option of data.options ?? []) {
+        if (option.type === 1) subcommands.add(`/${data.name} ${option.name}`);
+      }
+    }
+    for (const section of ['all', 'member', 'prefix', 'officer', 'gm'] as const) {
+      const page = buildHelpPage('abcdefghij', section);
+      const card = page.embeds[0].toJSON();
+      const menu = page.components[0].components[0].toJSON();
+      expect(menu.options.filter(o => o.default).map(o => o.value)).toEqual([section]);
+      for (const field of card.fields ?? []) {
+        expect(field.value.length).toBeLessThanOrEqual(1024);
+        for (const [, name] of field.value.matchAll(/`(\/[\w-]+ [\w-]+)`/g)) {
+          expect(subcommands.has(name), name).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('opens public help sections privately and switches private pages in place', async () => {
+    const { ctx } = makeCtx();
+    ctx.selectHandlers = createCommandRegistry().selectHandlers;
+    const msg = makeMessage('boo help');
+    await handlePrefixMessage(msg as never, ctx);
+    const payload = JSON.parse(JSON.stringify(msg.reply.mock.calls[0][0]));
+    const menu = payload.components[0].components[0];
+    expect(menu.options.map((o: { value: string }) => o.value)).toEqual(['all', 'prefix', 'member', 'officer', 'gm']);
+    ctx.prefixCache!.set('g1', 'x');
+    const selection = {
+      guildId: 'g1', guild: {}, id: 'menu1', client: msg.client, user: msg.author,
+      customId: menu.custom_id, values: ['prefix'], message: { flags: new MessageFlagsBitField() },
+      isAutocomplete: () => false, isChatInputCommand: () => false, isButton: () => false,
+      isStringSelectMenu: () => true, deferReply: vi.fn(), deferUpdate: vi.fn(), editReply: vi.fn(),
+    };
+    await routeInteraction(selection as never, ctx);
+    expect(selection.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
+    const page = selection.editReply.mock.calls[0][0].embeds[0].toJSON();
+    expect(page.fields).toHaveLength(1);
+    expect(page.fields[0].value).toContain('x help');
+    selection.message.flags.add(MessageFlags.Ephemeral);
+    selection.values = ['officer'];
+    await routeInteraction(selection as never, ctx);
+    expect(selection.deferUpdate).toHaveBeenCalledTimes(1);
+    expect(selection.editReply.mock.calls[1][0].embeds[0].toJSON().fields[0].value).toContain('/team move');
+  });
+
+  it('shows class and power on the profile card without raw role identifiers', async () => {
+    const { ctx } = makeCtx();
+    const msg = makeMessage('boo profile');
+    await handlePrefixMessage(msg as never, ctx);
+    const card = JSON.parse(JSON.stringify(msg.reply.mock.calls[0][0])).embeds[0];
+    expect(card.title).toBe('Bổng Ngoo');
+    expect(card.author.name).toContain('Trị liệu');
+    expect(card.thumbnail.url).toContain('999.png');
+    expect(JSON.stringify(card)).toContain('188,000');
   });
 
   it('allows GUILD_MASTER to update prefix via /setup prefix and updates PrefixCache immediately', async () => {
@@ -387,12 +449,28 @@ describe('/help Slash Command, /setup prefix & boo Prefix Listener', () => {
     expect(result.content).not.toContain('ViewChannel');
   });
 
-  it('answers "boo ơi" with the default prefix before setup', async () => {
+  it('varies short greetings without a role label or command tutorial even before setup', async () => {
     const { ctx } = makeCtx({ guildRows: [] });
-    const msg = makeMessage('boo ơi');
+    let previous = '';
+    for (const input of ['boo', 'boo ơi', 'boo oi', 'BOO', 'boo ơi']) {
+      const msg = makeMessage(input);
+      await handlePrefixMessage(msg as never, ctx);
+      expect(msg.reply).toHaveBeenCalledTimes(1);
+      const [{ content }] = msg.reply.mock.calls[0];
+      expect(content).toContain('Bổng');
+      expect(content).not.toMatch(/[()`]|Tố Vấn|help/i);
+      expect(content).not.toBe(previous);
+      previous = content!;
+    }
+  });
+
+  it('offers help with the current prefix on an unknown command', async () => {
+    const { ctx } = makeCtx();
+    ctx.prefixCache!.set('g1', 'x');
+    const msg = makeMessage('x abc');
     await handlePrefixMessage(msg as never, ctx);
     expect(msg.reply).toHaveBeenCalledWith(expect.objectContaining({
-      content: expect.stringContaining('nghe nè'),
+      content: expect.stringContaining('x help'),
     }));
   });
 
@@ -404,7 +482,7 @@ describe('/help Slash Command, /setup prefix & boo Prefix Listener', () => {
       const msg = makeMessage(content);
       await handlePrefixMessage(msg as never, ctx);
       expect(msg.reply, content).toHaveBeenCalledWith(expect.objectContaining(
-        content === 'x' ? { content: expect.stringContaining('x help') } : { embeds: [expect.anything()] },
+        content === 'x' ? { content: expect.stringContaining('Bổng') } : { embeds: [expect.anything()] },
       ));
     }
     const other = makeMessage('boohelp', { guildId: 'g2' });
@@ -463,7 +541,7 @@ describe('/help Slash Command, /setup prefix & boo Prefix Listener', () => {
     await handlePrefixMessage(bare as never, ctx);
     expect(bare.reply).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: expect.stringContaining('boo help'),
+        content: expect.stringContaining('Bổng'),
         allowedMentions: { parse: [], repliedUser: true },
       }),
     );

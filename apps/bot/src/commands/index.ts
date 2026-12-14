@@ -13,7 +13,7 @@ import { classCommand } from './class.js';
 import { debugCommand } from './debug.js';
 import { eventCommand } from './event.js';
 import { exportCommand } from './export.js';
-import { helpCommand } from './help.js';
+import { helpCommand, helpSelectHandler } from './help.js';
 import { overviewCommand } from './overview.js';
 import { pointsCommand } from './points.js';
 import { profileCommand } from './profile.js';
@@ -67,7 +67,7 @@ export function createCommandRegistry(): CommandRegistry {
   return {
     commands: createCommands(),
     buttonHandlers: [...eventSignupButtonHandlers],
-    selectHandlers: [...eventSignupSelectHandlers],
+    selectHandlers: [...eventSignupSelectHandlers, helpSelectHandler],
     modalHandlers: [...eventSignupModalHandlers],
   };
 }

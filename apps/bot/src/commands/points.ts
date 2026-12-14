@@ -39,7 +39,7 @@ function formatRulesFieldValue(rules: PointRules): string {
     `• Scrim / Phó bản: **+${rules.scrim}**`,
     `• Dự bị (Bench): **+${rules.bench}**`,
     `• Vắng có phép (Excused): **${formatSignedDelta(rules.excused)}**`,
-    `• Vắng không phép (No-Show): **${formatSignedDelta(rules.noShow)}**`,
+    `• Vắng không phép: **${formatSignedDelta(rules.noShow)}**`,
   ].join('\n');
 }
 
@@ -55,7 +55,7 @@ async function handlePointsAdjust(
 
   if (!Number.isInteger(delta) || delta === 0) {
     await interaction.reply({
-      content: '⚠️ Số điểm (`delta`) phải là số nguyên khác `0`.',
+      content: '⚠️ Số điểm điều chỉnh phải là số nguyên khác `0`.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -93,7 +93,7 @@ async function handlePointsAdjust(
   const appliedDelta = type === 'BONUS' ? Math.abs(delta) : -Math.abs(delta);
   const embed = new EmbedBuilder()
     .setColor(type === 'BONUS' ? 0x22c55e : type === 'REDEEM' ? 0x3b82f6 : 0xef4444)
-    .setTitle('📒 Đã Ghi Nhận Sổ Cái Điểm Bang Hội')
+    .setTitle('📒 Bổng cập nhật điểm rồi nha!')
     .setDescription(`Thành viên: <@${targetUser.id}> • Mùa giải: \`${result.seasonKey}\``)
     .addFields(
       { name: 'Phân loại', value: CATEGORY_LABELS[type], inline: true },
@@ -110,7 +110,7 @@ async function handlePointsAdjust(
         inline: true,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Sổ cái bất biến (Append-only Ledger)' })
+    .setFooter({ text: 'Bổng Ngoo  • Đã lưu vào lịch sử điểm' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });
@@ -128,7 +128,7 @@ async function handlePointsLeaderboard(
   const guildRow = await fetchGuildRow(ctx.db, guildId);
   if (!guildRow && !seasonOpt) {
     await interaction.editReply({
-      content: '⚠️ Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước nhé!',
+      content: '🌱 Nhờ Bang Chủ chạy `/setup init` để Bổng chuẩn bị cho bang mình nha!',
     });
     return;
   }
@@ -145,18 +145,18 @@ async function handlePointsLeaderboard(
 
   const lines = rows.slice(0, 50).map((row, idx) => {
     const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `**#${idx + 1}**`;
-    const name = row.ign ? `**${row.ign}** (<@${row.discordUserId}>)` : `<@${row.discordUserId}>`;
-    return `${medal} ${name} — Điểm chuyên cần: **${row.earnedPoints}** • Số dư đổi quà: **${row.spendablePoints}**`;
+    const name = row.ign ? `**${row.ign}** <@${row.discordUserId}>` : `<@${row.discordUserId}>`;
+    return `${medal} ${name} ·  **${row.earnedPoints}** điểm  ·  🎁 ${row.spendablePoints}`;
   });
 
   const chunks = chunkEmbedLines(lines, 950).slice(0, 5);
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`🏆 Bảng Xếp Hạng Điểm Bang Hội — Mùa ${targetSeason}`)
+    .setTitle(`🏆 Top chuyên cần  ·  Mùa ${targetSeason}`)
     .setDescription(
-      `Tổng thành viên có phát sinh điểm: **${rows.length}** • Sắp xếp theo **Điểm chuyên cần** giảm dần.`,
+      `**${rows.length}** thành viên  ·  🏅 Chuyên cần  ·  🎁 Điểm đổi quà`,
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Chuyên cần tách biệt Số dư đổi quà' })
+    .setFooter({ text: 'Bổng Ngoo  • Đổi quà không làm giảm điểm chuyên cần' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -205,14 +205,14 @@ async function handlePointsHistory(
   const chunks = chunkEmbedLines(lines, 950).slice(0, 5);
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('📜 Lịch Sử Điểm Thành Viên')
+    .setTitle('📜 Lịch sử điểm')
     .setDescription(
       [
         `Thành viên: <@${targetUser.id}> • Mùa hiện tại: \`${history.seasonKey}\``,
         `🏅 **Điểm chuyên cần:** **${history.balance.earnedPoints}** • 🎁 **Số dư đổi quà:** **${history.balance.spendablePoints}**`,
       ].join('\n'),
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Tối đa 15 giao dịch gần nhất' })
+    .setFooter({ text: 'Bổng Ngoo  • Tối đa 15 giao dịch gần nhất' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -260,9 +260,9 @@ async function handlePointsRules(
     const currentRules = guildRow.pointRules ?? DEFAULT_POINT_RULES;
     const embed = new EmbedBuilder()
       .setColor(BONG_NGOO_ACCENT_COLOR)
-      .setTitle('⚙️ Quy Tắc Tính Điểm Hiện Tại')
+      .setTitle('⚙️ Cách tính điểm của bang')
       .setDescription(formatRulesFieldValue(currentRules))
-      .setFooter({ text: 'Truyền ít nhất 1 tham số để cập nhật quy tắc điểm' })
+      .setFooter({ text: 'Điền ít nhất một mục để đổi cách tính điểm nha!' })
       .setTimestamp();
     await interaction.editReply({ embeds: [embed] });
     return;
@@ -290,7 +290,7 @@ async function handlePointsRules(
     .setColor(0x22c55e)
     .setTitle('✅ Đã Cập Nhật Quy Tắc Điểm Bang Hội')
     .setDescription(formatRulesFieldValue(updatedRules))
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Áp dụng cho các lần chấm công tiếp theo' })
+    .setFooter({ text: 'Bổng Ngoo  • Áp dụng cho các lần chấm công tiếp theo' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });
@@ -306,7 +306,7 @@ async function handlePointsNewSeason(
 
   if (!seasonKey || seasonKey.length > 32) {
     await interaction.reply({
-      content: '⚠️ Mã mùa giải (`season_key`) phải từ 1 đến 32 ký tự (vd: `2027-01`).',
+      content: '⚠️ Mã mùa cần từ 1 đến 32 ký tự, ví dụ `2027-01`.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -333,7 +333,7 @@ async function handlePointsNewSeason(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('🗓️ Đã Chốt Sổ & Chuyển Sang Mùa Giải Mới')
+    .setTitle('🗓️ Bắt đầu mùa mới rồi cả nhà ơi!')
     .addFields(
       { name: 'Mùa cũ', value: `\`${result.previousSeason}\``, inline: true },
       { name: 'Mùa mới', value: `\`${result.newSeason}\``, inline: true },
@@ -341,11 +341,11 @@ async function handlePointsNewSeason(
         name: 'Chế độ số dư đổi quà',
         value: resetBalance
           ? '🔄 Reset toàn bộ về `0`'
-          : `🔁 Kết chuyển số dư dương (**${result.carriedUsers}** thành viên)`,
+          : `🔁 Đã chuyển số dư dương của **${result.carriedUsers}** thành viên sang mùa mới`,
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Điểm chuyên cần mùa mới bắt đầu lại từ 0' })
+    .setFooter({ text: 'Bổng Ngoo  • Điểm chuyên cần mùa mới bắt đầu lại từ 0' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });

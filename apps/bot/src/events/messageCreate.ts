@@ -16,14 +16,14 @@ import {
   parsePrefixCommand,
 } from '@nth/shared';
 import { buildClassListEmbed } from '../commands/class.js';
-import { buildHelpEmbed, normalizeHelpCategory } from '../commands/help.js';
+import { buildHelpPage, normalizeHelpCategory } from '../commands/help.js';
 import {
   batchEmbedsForMessages,
   BONG_NGOO_ACCENT_COLOR,
   fetchGuildClasses,
   fetchGuildRow,
-  parseHexColor,
 } from '../commands/helpers.js';
+import { buildProfileCard } from '../commands/profile.js';
 import { buildOverviewEmbeds } from '../commands/overview.js';
 import { buildMemberStatsEmbed } from '../commands/stats.js';
 import {
@@ -38,17 +38,29 @@ import { checkInteractionTier } from './interactionCreate.js';
 
 const SAFE_MENTIONS = { parse: [] as [], repliedUser: true };
 
+const GREETINGS = [
+  'Ơi ơiii, Bổng đây nè 🌷',
+  'Gọi Bổng chi đó, nhớ Bổng hả? 🤭',
+  'Dạaa, Bổng nghe nè 💗',
+  'Ai gọi Bổng mà ngọt dữ vậy ta 🍓',
+  'Nghe gọi là Bổng chạy tới liền 🐾',
+  'Bổng đây, cần Bổng phụ gì hông? 👀',
+  'Suỵt, Bổng đang trốn bang chủ đó 🙈',
+  'Vừa nhắc tới Bổng hả? Bổng ló mặt liền nè 🐣',
+];
+let greetingIndex = Math.floor(Math.random() * GREETINGS.length);
+
 const SLASH_GUIDES: Record<string, string> = {
-  setup: '⚙️ Để cấu hình bang hội, phân quyền 3 cấp hoặc gắn Google Sheet, hãy dùng `/setup init`, `/setup sheet` hoặc `/setup prefix`.',
-  create: '📅 Để tạo lịch Bang Chiến / Scrim mới kèm giờ chuẩn UTC+7, hãy dùng `/event create`.',
-  team: '⚔️ Để tự động xếp đội 6 người, đổi slot hoặc đăng đội hình, hãy dùng `/team auto-balance`, `/team swap`, `/team set-lane` hoặc `/team publish`.',
-  export: '📊 Để xuất file Excel `.xlsx` 4 sheet hoặc đồng bộ Google Sheets ngay, hãy dùng `/export excel` hoặc `/export sheet-sync`.',
-  points: '🏅 Để thưởng/phạt/đổi quà, chỉnh quy tắc điểm hoặc kết chuyển mùa, hãy dùng `/points adjust`, `/points rules` hoặc `/points season-rollover` (hoặc gõ `top` để xem BXH nhanh).',
-  debug: '🩺 Để kiểm tra chi tiết sức khỏe & log hệ thống (Bang Chủ), hãy dùng `/debug health` hoặc `/debug logs`.',
-  checkin: '🎙️ Để chấm công tự động từ Voice nhiều phòng, hãy dùng `/event checkin-voice`.',
-  noshow: '❌ Để rà soát và phạt No-Show có bước xác nhận, hãy dùng `/event noshow`.',
-  swap: '🔄 Để đổi vị trí 2 thành viên giữa các tổ, hãy dùng `/team swap`.',
-  publish: '📢 Để đăng bảng đội hình hoàn chỉnh ra kênh bang, hãy dùng `/team publish`.',
+  setup: '🌷 Dùng `/setup init` để lập bang, `/setup sheet` để nối Google Sheets và `/setup prefix` để đổi cách gọi Bổng nha!',
+  create: '📅 Lên kèo bằng `/event create` nha. Nhớ nhập giờ Việt Nam giúp Bổng nhé!',
+  team: '⚔️ Tạo tổ bằng `/team init`, chia đội bằng `/team auto-balance`. Muốn chuyển người thì dùng `/team move`, chốt xong đăng bằng `/team publish` nha!',
+  export: '📊 Muốn lấy file Excel thì gõ `/export excel`. Cần cập nhật Google Sheets ngay thì dùng `/export sync-sheet` nha!',
+  points: '🏅 Xem ai đang dẫn đầu bằng `/points leaderboard` nha! Chỉnh điểm, đổi luật hoặc mở mùa mới bằng `/points adjust`, `/points rules` và `/points new-season`.',
+  debug: '🩺 Bang Chủ gõ `/debug health` xem Bổng có khỏe không nha!',
+  checkin: '🎙️ Cả đội vào voice đủ chưa nè? Dùng `/event checkin-voice` để Bổng chấm công nha!',
+  noshow: '📋 Dùng `/event checkin-voice` rồi kiểm tra kỹ danh sách người vắng trước khi bấm xác nhận trừ điểm nha.',
+  swap: '🔄 Muốn chuyển ai sang tổ khác thì gõ `/team move` nha!',
+  publish: '📢 Chốt đội hình rồi thì gõ `/team publish` để Bổng đăng cho cả bang xem nha!',
 };
 
 function extractTargetUserId(message: Message, firstArg?: string): string {
@@ -119,7 +131,7 @@ async function handlePrefixEvents(message: Message, ctx: BotContext): Promise<vo
 
   if (rows.length === 0) {
     await message.reply({
-      content: '📭 Hiện chưa có sự kiện Bang Chiến / Scrim nào đang mở. Officer tạo mới bằng `/event create` nhé!',
+      content: '🍵 Lịch bang mình đang trống nè. Khi nào có kèo, Officer mở lịch bằng `/event create` nha!',
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -143,14 +155,14 @@ async function handlePrefixEvents(message: Message, ctx: BotContext): Promise<vo
       evt.channelId && evt.messageId
         ? ` • [Điểm danh](${formatDiscordMessageLink(guildId, evt.channelId, evt.messageId)})`
         : '';
-    return `\`${evt.id.slice(0, 8)}\` • ${statusLabel} • **${evt.title}**${opp} — **${confirmedCounts[idx]}/${evt.maxPlayers}** — <t:${unix}:F> (<t:${unix}:R>)${msgLink}`;
+    return `\`${evt.id.slice(0, 8)}\` • ${statusLabel} • **${evt.title}**${opp} — **${confirmedCounts[idx]}/${evt.maxPlayers}** — <t:${unix}:F> · <t:${unix}:R>${msgLink}`;
   });
 
   const chunks = chunkEmbedLines(lines, 950).slice(0, 4);
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`📅 Lịch Bang Chiến & Sự Kiện Sắp Tới (${rows.length})`)
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Dùng /event list để xem đầy đủ' })
+    .setTitle(`📅 Bang mình có ${rows.length} sự kiện sắp tới`)
+    .setFooter({ text: 'Bổng Ngoo • Xem lịch đầy đủ bằng /event list' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -158,7 +170,7 @@ async function handlePrefixEvents(message: Message, ctx: BotContext): Promise<vo
       name:
         chunks.length === 1
           ? 'Danh sách sự kiện'
-          : `Danh sách sự kiện (${idx + 1}/${chunks.length})`,
+          : `Danh sách sự kiện · ${idx + 1}/${chunks.length}`,
       value: chunk,
       inline: false,
     });
@@ -190,7 +202,7 @@ async function handlePrefixProfile(
 
   if (!profile) {
     await message.reply({
-      content: `🌸 <@${targetUserId}> chưa khai báo hồ sơ nhân vật. Dùng \`/profile set\` để đăng ký IGN, Lưu phái và Công lực nhé!`,
+      content: `🌸 <@${targetUserId}> chưa có hồ sơ nè. Dùng \`/profile set\` để Bổng lưu tên, phái và công lực nha!`,
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -199,43 +211,8 @@ async function handlePrefixProfile(
   const allClasses = await fetchGuildClasses(ctx.db, guildId, false);
   const primaryClass = allClasses.find((c) => c.id === profile.primaryClassId);
   const secondaryClass = allClasses.find((c) => c.id === profile.secondaryClassId);
-  const updatedUnix = Math.floor(profile.updatedAt.getTime() / 1000);
-
-  const embed = new EmbedBuilder()
-    .setColor(parseHexColor(primaryClass?.colorHex, BONG_NGOO_ACCENT_COLOR))
-    .setTitle(`🪪 Hồ Sơ Bang Hội — ${profile.ign}`)
-    .setDescription(`Thành viên Discord: <@${targetUserId}>`)
-    .addFields(
-      { name: 'IGN', value: `**${profile.ign}**`, inline: true },
-      {
-        name: 'Công lực',
-        value: `⚔️ **${profile.combatPower.toLocaleString('en-US')}**`,
-        inline: true,
-      },
-      {
-        name: 'Lưu phái chính',
-        value: primaryClass
-          ? `${primaryClass.emojiMarkup} **${primaryClass.nameVi}** (\`${primaryClass.code}\`)`
-          : '*Chưa chọn*',
-        inline: false,
-      },
-      {
-        name: 'Lưu phái phụ',
-        value: secondaryClass
-          ? `${secondaryClass.emojiMarkup} **${secondaryClass.nameVi}** (\`${secondaryClass.code}\`)`
-          : '*Chưa chọn*',
-        inline: false,
-      },
-      { name: 'Cập nhật gần nhất', value: `<t:${updatedUnix}:R>`, inline: false },
-    )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Cập nhật bằng /profile set' });
-
-  if (primaryClass?.logoUrl) {
-    embed.setThumbnail(primaryClass.logoUrl);
-  }
-
   await message.reply({
-    embeds: [embed],
+    embeds: [buildProfileCard(profile, primaryClass, secondaryClass)],
     allowedMentions: SAFE_MENTIONS,
   });
 }
@@ -267,7 +244,7 @@ async function handlePrefixLeaderboard(message: Message, ctx: BotContext): Promi
   const guildRow = await fetchGuildRow(ctx.db, guildId);
   if (!guildRow) {
     await message.reply({
-      content: '⚠️ Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước nhé!',
+      content: '🌱 Nhờ Bang Chủ chạy `/setup init` để Bổng chuẩn bị cho bang mình nha!',
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -292,15 +269,15 @@ async function handlePrefixLeaderboard(message: Message, ctx: BotContext): Promi
           const medal =
             idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `**#${idx + 1}**`;
           const name = entry.ign ? `**${entry.ign}**` : `<@${entry.discordUserId}>`;
-          return `${medal} ${name} — **${entry.earnedPoints}** điểm *(Dư đổi quà: ${entry.spendablePoints})*`;
+          return `${medal} ${name} ·  **${entry.earnedPoints}** điểm  ·  🎁 ${entry.spendablePoints}`;
         })
       : ['*Chưa có dữ liệu tích điểm trong mùa này.*'];
 
   const chunks = chunkEmbedLines(lines, 950).slice(0, 3);
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`🏆 Bảng Xếp Hạng Chuyên Cần — Mùa ${targetSeason}`)
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Xếp theo điểm chuyên cần (earnedPoints)' })
+    .setTitle(`🏆 Top chuyên cần  ·  Mùa ${targetSeason}`)
+    .setFooter({ text: 'Bổng Ngoo  •  🎁 Điểm đổi quà' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
@@ -308,7 +285,7 @@ async function handlePrefixLeaderboard(message: Message, ctx: BotContext): Promi
       name:
         chunks.length === 1
           ? 'Top 10 Bang Hội'
-          : `Top 10 Bang Hội (${idx + 1}/${chunks.length})`,
+          : `Top 10 bang · ${idx + 1}/${chunks.length}`,
       value: chunk,
       inline: false,
     });
@@ -336,7 +313,7 @@ async function handlePrefixOverview(message: Message, ctx: BotContext): Promise<
 
   if (!tierCheck.allowed) {
     await message.reply({
-      content: '🚫 Bổng Ngoo xin lỗi nha! Lệnh tổng quan bang hội chỉ dành cho **Bang Chủ** (hoặc Quản trị viên máy chủ).',
+      content: '🙈 Bổng chỉ được cho **Bang Chủ** hoặc quản trị viên xem tổng quan bang thôi nha.',
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -381,7 +358,7 @@ async function handlePrefixChange(
   const guildId = message.guildId!;
   if (!newRawPrefix) {
     await message.reply({
-      content: `🌸 Prefix hiện tại của server là \`${currentPrefix}\`.\nBang Chủ có thể đổi bằng \`${formatPrefixUsage(currentPrefix, 'prefix <mới>')}\` hoặc \`/setup prefix\`.`,
+      content: `🌷 Ở đây cứ gọi \`${currentPrefix}\` là Bổng có mặt nha! Muốn đổi thì nhờ Bang Chủ dùng \`/setup prefix\` hoặc gõ \`${formatPrefixUsage(currentPrefix, 'prefix')}\` rồi thêm prefix mới phía sau.`,
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -401,7 +378,7 @@ async function handlePrefixChange(
 
   if (!tierCheck.allowed) {
     await message.reply({
-      content: '🚫 Bổng Ngoo xin lỗi nha! Chỉ **Bang Chủ** (hoặc Quản trị viên máy chủ) mới được đổi prefix gọi bot.',
+      content: '🌷 Nhờ **Bang Chủ** hoặc quản trị viên đổi cách gọi Bổng giúp nha!',
       allowedMentions: SAFE_MENTIONS,
     });
     return;
@@ -426,11 +403,10 @@ async function handlePrefixChange(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('🌸 Bổng Ngoo — Đã Cập Nhật Prefix Gọi Bot')
+    .setTitle('🌸 Bổng nhớ rồi nha!')
     .setDescription(
-      `Prefix của server đã đổi từ \`${result.previousPrefix}\` sang \`${result.prefix}\`.\nThử ngay: \`${formatPrefixUsage(result.prefix, 'help')}\` hoặc \`${formatPrefixUsage(result.prefix, 'class')}\`.`,
+      `Từ giờ gọi Bổng bằng \`${result.prefix}\` thay cho \`${result.previousPrefix}\` nha. Thử gõ \`${formatPrefixUsage(result.prefix, 'help')}\` xem nè!`,
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Có hiệu lực ngay lập tức' })
     .setTimestamp();
 
   await message.reply({
@@ -474,8 +450,10 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
     const { command, args } = parsed;
 
     if (command === '' || command === 'ơi' || command === 'oi') {
+      const greeting = GREETINGS[greetingIndex];
+      greetingIndex = (greetingIndex + 1) % GREETINGS.length;
       await message.reply({
-        content: `🌸 Dạ Bổng Ngoo (Phái Tố Vấn) nghe nè! Gõ \`${formatPrefixUsage(prefix, 'help')}\` hoặc \`/help\` để xem toàn bộ lệnh bang hội nha!`,
+        content: greeting,
         allowedMentions: SAFE_MENTIONS,
       });
       return;
@@ -483,9 +461,8 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
 
     if (command === 'help' || command === 'h' || command === 'lenh' || command === 'huongdan') {
       const category = normalizeHelpCategory(args[0]);
-      const embed = buildHelpEmbed(prefix, category, getBotAvatarUrl(message));
       await message.reply({
-        embeds: [embed],
+        ...buildHelpPage(prefix, category, getBotAvatarUrl(message)),
         allowedMentions: SAFE_MENTIONS,
       });
       return;
@@ -497,7 +474,7 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
         : -1;
       const dbLatencyMs = await ctx.dbPing();
       await message.reply({
-        content: `🌸 Pong! Discord Gateway: **${wsPing >= 0 ? `${wsPing}ms` : 'N/A'}** • Supabase DB: **${dbLatencyMs}ms** • Prefix: \`${prefix}\``,
+        content: `🏓 Bổng vẫn ở đây nè! Discord: **${wsPing >= 0 ? `${wsPing}ms` : 'N/A'}** • Dữ liệu: **${dbLatencyMs}ms** • Prefix: \`${prefix}\``,
         allowedMentions: SAFE_MENTIONS,
       });
       return;
@@ -548,7 +525,7 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
     }
 
     await message.reply({
-      content: `🌸 Bổng Ngoo chưa biết lệnh \`${formatPrefixUsage(prefix, command)}\`. Gõ \`${formatPrefixUsage(prefix, 'help')}\` hoặc \`/help\` để xem danh sách lệnh nha!`,
+      content: `Ủa, lệnh này Bổng chưa học tới 🥹 Gõ \`${formatPrefixUsage(prefix, 'help')}\` xem Bổng biết làm gì nha!`,
       allowedMentions: SAFE_MENTIONS,
     });
   } catch (err) {
@@ -566,7 +543,7 @@ export async function handlePrefixMessage(message: Message, ctx: BotContext): Pr
     );
     await message
       .reply({
-        content: `❌ Bổng Ngoo gặp sự cố khi xử lý lệnh prefix (mã lỗi: \`${message.id}\`). Thử lại hoặc dùng lệnh \`/\` nhé!`,
+        content: `🥺 Bổng bị khựng một chút, thử lại giúp Bổng nha! Mã lỗi \`${message.id}\`.`,
         allowedMentions: SAFE_MENTIONS,
       })
       .catch(() => undefined);

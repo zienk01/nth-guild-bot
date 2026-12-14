@@ -47,9 +47,9 @@ async function handleExportExcel(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle('📊 Xuất File Excel Bang Hội (.xlsx)')
+    .setTitle('📊 File Excel của bang đây nha!')
     .setDescription(
-      `Đã tạo file Excel 4 sheet (\`Tong_Quan_Bang\`, \`Bang_Tich_Diem\`, \`Doi_Hinh_Chinh\`, \`Lich_Su_Giao_Dich\`) hoàn toàn trong RAM.`,
+      'Bổng đã gom tổng quan bang, bảng điểm, đội hình và lịch sử giao dịch vào một file nha!',
     )
     .addFields(
       { name: 'Mùa giải', value: `\`${snapshot.seasonKey}\``, inline: true },
@@ -58,12 +58,12 @@ async function handleExportExcel(
       {
         name: 'Tab Doi_Hinh_Chinh',
         value: snapshot.mainEvent
-          ? `**${snapshot.mainEvent.title}** (${snapshot.mainEvent.rows.length} dòng)`
+          ? `**${snapshot.mainEvent.title}** · ${snapshot.mainEvent.rows.length} dòng`
           : '*Chưa có trận đang mở*',
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • ExcelJS 4-Sheet Export' })
+    .setFooter({ text: 'Bổng Ngoo  • File Excel gồm 4 trang tính' })
     .setTimestamp();
 
   await interaction.editReply({
@@ -82,7 +82,7 @@ async function handleExportSyncSheet(
   const guildRow = await fetchGuildRow(ctx.db, guildId);
   if (!guildRow) {
     await interaction.editReply({
-      content: '⚠️ Bang hội chưa chạy `/setup init`. Hãy nhờ Bang Chủ khởi tạo bang trước nhé!',
+      content: '🌱 Nhờ Bang Chủ chạy `/setup init` để Bổng chuẩn bị cho bang mình nha!',
     });
     return;
   }
@@ -98,7 +98,7 @@ async function handleExportSyncSheet(
   if (!guildRow.sheetSyncEnabled) {
     await interaction.editReply({
       content:
-        '⏸️ Đồng bộ Google Sheets đang tạm tắt (`sheet_sync_enabled = false`). Hãy bật lại bằng `/setup sheet <url_or_id> enabled:true`.',
+        '⏸️ Đồng bộ Google Sheets đang tắt. Mở `/setup sheet` và chọn `enabled:true` để bật lại nha.',
     });
     return;
   }
@@ -131,13 +131,13 @@ async function handleExportSyncSheet(
 
   const embed = new EmbedBuilder()
     .setColor(0x22c55e)
-    .setTitle('✅ Đã Đồng Bộ Google Sheets Thành Công')
+    .setTitle('✅ Bổng cập nhật Google Sheets xong rồi!')
     .addFields(
       { name: 'Link Google Sheets', value: sheetUrl, inline: false },
       { name: 'Thời gian xử lý', value: `**${durationMs} ms**`, inline: true },
       { name: 'Mùa giải', value: `\`${guildRow.activeSeasonKey}\``, inline: true },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Google Sheets API v4 batchUpdate' })
+    .setFooter({ text: 'Bổng Ngoo  • Google Sheets' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });

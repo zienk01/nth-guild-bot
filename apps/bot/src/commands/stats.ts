@@ -11,6 +11,8 @@ import {
   loadMemberPersonalStats,
   renderProgressBar,
 } from '../services/analytics.service.js';
+import { formatEventStatusBadge } from '../services/roster.service.js';
+import { formatLaneBadge } from '../services/team.service.js';
 import type { BotContext, SlashCommandModule } from '../types.js';
 import {
   BONG_NGOO_ACCENT_COLOR,
@@ -28,9 +30,6 @@ const RESULT_BADGES: Record<MatchResult | 'PENDING', string> = {
 export type MemberPersonalStatsReport = Awaited<ReturnType<typeof loadMemberPersonalStats>>;
 
 export function buildMemberStatsEmbed(report: MemberPersonalStatsReport): EmbedBuilder {
-  const ignLabel = report.ign
-    ? `**${report.ign}**`
-    : `<@${report.discordUserId}> *(Chưa khai báo IGN — dùng \`/profile set\`)*`;
   const classLabel = report.primaryClass
     ? `${report.primaryClass.emojiMarkup} **${report.primaryClass.nameVi}**`
     : '❔ *Chưa chọn lưu phái*';
@@ -41,10 +40,11 @@ export function buildMemberStatsEmbed(report: MemberPersonalStatsReport): EmbedB
 
   const embed = new EmbedBuilder()
     .setColor(parseHexColor(report.primaryClass?.colorHex, BONG_NGOO_ACCENT_COLOR))
-    .setTitle(`📊 Thống Kê Cá Nhân — Mùa ${report.seasonKey}`)
-    .setDescription(`Bang hội: **${report.guildName}** • Thành viên: <@${report.discordUserId}>`)
+    .setAuthor({ name: `🍃 Thành tích  •  Mùa ${report.seasonKey}` })
+    .setTitle(report.ign || 'Thành tích cá nhân')
+    .setDescription(`**${report.guildName}**  ·  <@${report.discordUserId}>`)
     .addFields(
-      { name: 'Nhân vật (IGN)', value: ignLabel, inline: true },
+      { name: '🏆 Xếp hạng', value: rankLabel, inline: true },
       { name: 'Lưu phái chính', value: classLabel, inline: true },
       {
         name: 'Công lực',
@@ -52,28 +52,27 @@ export function buildMemberStatsEmbed(report: MemberPersonalStatsReport): EmbedB
         inline: true,
       },
       {
-        name: '🏅 Điểm chuyên cần (earnedPoints)',
+        name: '🏅 Chuyên cần',
         value: `**${report.earnedPoints}** điểm`,
         inline: true,
       },
       {
-        name: '🎁 Số dư đổi quà (spendablePoints)',
+        name: '🎁 Đổi quà',
         value: `**${report.spendablePoints}** điểm`,
         inline: true,
       },
-      { name: '🏆 Hạng chuyên cần mùa', value: rankLabel, inline: true },
       {
-        name: '📈 Thống kê tham gia mùa',
+        name: '📈 Hành trình mùa này',
         value: [
-          `• Bang Chiến (BC): **${report.bcCount}** trận`,
+          `• Bang Chiến: **${report.bcCount}** trận`,
           `• Scrim / Phó bản: **${report.scrimCount}** trận`,
-          `• Dự bị (Bench): **${report.benchCount}** trận`,
-          `• No-Show: **${report.noShowCount}** lần`,
+          `• Dự bị: **${report.benchCount}** trận`,
+          `• Vắng không phép: **${report.noShowCount}** lần`,
         ].join('\n'),
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • /stats me' })
+    .setFooter({ text: 'Bổng Ngoo • /stats me' })
     .setTimestamp();
 
   if (report.primaryClass?.logoUrl) {
@@ -136,17 +135,17 @@ async function handleStatsLeader(
   const missingParts: string[] = [];
   if (report.missingHealers > 0) {
     missingParts.push(
-      `⚠️ Thiếu **Tố Vấn** (Healer): có **${report.healerCount}/${report.targetSquadCount}** (cần thêm **${report.missingHealers}**)`,
+      `⚠️ Thiếu **Tố Vấn**: có **${report.healerCount}/${report.targetSquadCount}** · Cần thêm **${report.missingHealers}**`,
     );
   } else {
-    missingParts.push(`✅ Đủ **Tố Vấn** (Healer): **${report.healerCount}/${report.targetSquadCount}**`);
+    missingParts.push(`✅ Đủ **Tố Vấn**: **${report.healerCount}/${report.targetSquadCount}**`);
   }
   if (report.missingTanks > 0) {
     missingParts.push(
-      `⚠️ Thiếu **Thiết Y** (Tank): có **${report.tankCount}/${report.targetSquadCount}** (cần thêm **${report.missingTanks}**)`,
+      `⚠️ Thiếu **Thiết Y**: có **${report.tankCount}/${report.targetSquadCount}** · Cần thêm **${report.missingTanks}**`,
     );
   } else {
-    missingParts.push(`✅ Đủ **Thiết Y** (Tank): **${report.tankCount}/${report.targetSquadCount}**`);
+    missingParts.push(`✅ Đủ **Thiết Y**: **${report.tankCount}/${report.targetSquadCount}**`);
   }
   if (report.unknownClassCount > 0) {
     missingParts.push(`❔ Chưa rõ phái: **${report.unknownClassCount}** người`);
@@ -155,20 +154,20 @@ async function handleStatsLeader(
   const squadLines =
     report.squadPowerStats.length > 0
       ? report.squadPowerStats.map((sq) => {
-          const lane = sq.laneRole ? ` [\`${sq.laneRole}\`]` : '';
-          return `• **${sq.name}**${lane} (${sq.memberCount}/${sq.maxSlots}) — TB: \`${sq.avgCombatPower.toLocaleString('en-US')}\` • Tổng: \`${sq.totalCombatPower.toLocaleString('en-US')}\``;
+          const lane = formatLaneBadge(sq.laneRole);
+          return `• **${sq.name}**${lane} · ${sq.memberCount}/${sq.maxSlots} — TB: \`${sq.avgCombatPower.toLocaleString('en-US')}\` • Tổng: \`${sq.totalCombatPower.toLocaleString('en-US')}\``;
         })
       : [
-          `*Chưa chia tổ đội (\`/team init\` / \`/team auto-balance\`). Công lực TB người đăng ký: \`${report.overallAvgCombatPower.toLocaleString('en-US')}\`.*`,
+          `*Chưa chia tổ. Dùng \`/team init\` và \`/team auto-balance\` nha! Công lực trung bình: \`${report.overallAvgCombatPower.toLocaleString('en-US')}\`.*`,
         ];
 
   const pendingNoShowLines = report.pendingNoShows.map((m) =>
-    m.ign ? `• **${m.ign}** (<@${m.discordUserId}>)` : `• <@${m.discordUserId}>`,
+    m.ign ? `• **${m.ign}** <@${m.discordUserId}>` : `• <@${m.discordUserId}>`,
   );
   const pendingNoShowText =
     pendingNoShowLines.length > 0
       ? (chunkEmbedLines(pendingNoShowLines, 950)[0] ?? '—')
-      : '✅ Không có trường hợp chờ xác nhận No-Show.';
+      : '✅ Không còn ai chờ xác nhận vắng.';
 
   const historyLines: string[] = [];
   if (report.headToHead) {
@@ -181,7 +180,7 @@ async function handleStatsLeader(
     for (const m of report.recentMatches.slice(0, 5)) {
       const mUnix = Math.floor(m.startAt.getTime() / 1000);
       const opp = m.opponentName ? ` vs **${m.opponentName}**` : '';
-      historyLines.push(`• ${RESULT_BADGES[m.matchResult]} • ${m.title}${opp} (<t:${mUnix}:d>)`);
+      historyLines.push(`• ${RESULT_BADGES[m.matchResult]} • ${m.title}${opp} · <t:${mUnix}:d>`);
     }
   } else {
     historyLines.push('*Chưa có trận đấu nào chốt kết quả.*');
@@ -189,10 +188,10 @@ async function handleStatsLeader(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`🎖️ Thống Kê Tác Chiến Leader — ${evt.title}`)
+    .setTitle(`🎖️ Báo cáo trận  · ${evt.title}`)
     .setDescription(
       [
-        `🆔 Mã: \`${evt.id.slice(0, 8)}\` • Trạng thái: \`${evt.status}\` • Giờ đánh: <t:${unix}:F>`,
+        `${formatEventStatusBadge(evt)} · \`${evt.id.slice(0, 8)}\`\n🕒 <t:${unix}:F>`,
         evt.opponentName ? `⚔️ Đối thủ: **${evt.opponentName}**` : null,
       ]
         .filter(Boolean)
@@ -203,22 +202,22 @@ async function handleStatsLeader(
         name: '👥 Quân số điểm danh',
         value: [
           `\`${capBar}\` **${report.confirmedCount}/${evt.maxPlayers}** Chính thức`,
-          `🪑 Dự bị: **${report.benchCount}** • ⏰ Vào trễ: **${report.tentativeCount}** • ❌ Xin vắng: **${report.absentCount}**`,
+          `🪑 Dự bị: **${report.benchCount}** • ⏰ Vào trễ: **${report.tentativeCount}** • 🌙 Xin vắng: **${report.absentCount}**`,
         ].join('\n'),
         inline: false,
       },
       {
-        name: '🧩 Cân bằng vai trò (Tố Vấn / Thiết Y)',
+        name: '🧩 Tố Vấn và Thiết Y',
         value: missingParts.join('\n').slice(0, 1024),
         inline: false,
       },
       {
-        name: `⚔️ Công lực trung bình theo tổ đội (TB chung: ${report.overallAvgCombatPower.toLocaleString('en-US')})`,
+        name: `⚔️ Công lực từng tổ  ·  Trung bình ${report.overallAvgCombatPower.toLocaleString('en-US')}`,
         value: chunkEmbedLines(squadLines, 950)[0] ?? '—',
         inline: false,
       },
       {
-        name: `⚠️ Chờ chấm công / Pending No-Show (${report.pendingNoShows.length}) • Đã chốt No-Show: ${report.confirmedNoShowCount}`,
+        name: `⚠️ Chờ xác nhận vắng: ${report.pendingNoShows.length}  ·  Đã chốt: ${report.confirmedNoShowCount}`,
         value: pendingNoShowText.slice(0, 1024),
         inline: false,
       },
@@ -228,7 +227,7 @@ async function handleStatsLeader(
         inline: false,
       },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • /stats leader' })
+    .setFooter({ text: 'Bổng Ngoo  • /stats leader' })
     .setTimestamp();
 
   await interaction.editReply({ embeds: [embed] });

@@ -129,7 +129,7 @@ async function handleEventCreate(
   if (recurrenceCron && !isValidCronInput(recurrenceCron)) {
     await interaction.reply({
       content:
-        '⚠️ Biểu thức `recurrence_cron` không hợp lệ. Vui lòng nhập 5 hoặc 6 trường cron (vd: `0 20 * * 6` cho 20:00 Thứ 7 hằng tuần).',
+        '⚠️ Biểu thức `recurrence_cron` không hợp lệ. Vui lòng nhập 5 hoặc 6 trường cron, ví dụ `0 20 * * 6` cho 20:00 Thứ 7 hằng tuần.',
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -199,7 +199,7 @@ async function handleEventCreate(
         'Failed to create Discord Scheduled Event during /event create',
       );
       discordEventNote =
-        '\n⚠️ Không thể tạo Discord Scheduled Event (kiểm tra quyền **Manage Events** của bot).';
+        '\n⚠️ Bổng chưa tạo được sự kiện trên Discord. Kiểm tra quyền **Manage Events** giúp Bổng nha!';
     }
   }
 
@@ -250,7 +250,7 @@ async function handleEventCreate(
       'Failed to send event roster message to target channel',
     );
     await interaction.editReply({
-      content: `❌ Không thể gửi bảng điểm danh vào kênh <#${targetChannel.id}>. Kiểm tra quyền gửi tin nhắn & nhúng liên kết (Send Messages / Embed Links) của bot.`,
+      content: `⚠️ Bổng chưa gửi được bảng điểm danh vào <#${targetChannel.id}>. Kiểm tra quyền **Send Messages** và **Embed Links** nha!`,
     });
     return;
   }
@@ -270,9 +270,9 @@ async function handleEventCreate(
   const unix = Math.floor(startAt.getTime() / 1000);
   await interaction.editReply({
     content: [
-      `✅ Đã tạo sự kiện **${event.title}** (\`${event.id.slice(0, 8)}\`)!`,
-      `⏰ Giờ đánh: <t:${unix}:F> (<t:${unix}:R>) • Khung: **${event.maxPlayers}** người (${event.partySize}/đội)`,
-      `📍 Bảng điểm danh: [Mở tin nhắn trong #kênh](${link})${discordEventNote}`,
+      `✅ Bổng lên lịch **${event.title}** rồi nha!  ·  \`${event.id.slice(0, 8)}\``,
+      `⏰ Giờ đánh: <t:${unix}:F>  ·  <t:${unix}:R> \n👥 **${event.maxPlayers}** người  ·  Mỗi tổ **${event.partySize}** người`,
+      `📍 [Mở bảng điểm danh](${link})${discordEventNote}`,
     ].join('\n'),
   });
 }
@@ -300,7 +300,7 @@ async function handleEventList(
 
   if (rows.length === 0) {
     await interaction.editReply({
-      content: '📭 Hiện chưa có sự kiện Bang Chiến / Scrim nào đang mở.',
+      content: '🍵 Lịch bang mình đang trống nè. Có kèo mới thì mở lịch bằng `/event create` nha!',
     });
     return;
   }
@@ -324,19 +324,19 @@ async function handleEventList(
       evt.channelId && evt.messageId
         ? ` • [Điểm danh](${formatDiscordMessageLink(guildId, evt.channelId, evt.messageId)})`
         : '';
-    return `\`${evt.id.slice(0, 8)}\` • ${statusLabel}${pinBadge} • **${evt.title}**${opp} — **${confirmedCounts[idx]}/${evt.maxPlayers}** — <t:${unix}:F> (<t:${unix}:R>)${msgLink}`;
+    return `\`${evt.id.slice(0, 8)}\` • ${statusLabel}${pinBadge} • **${evt.title}**${opp} — **${confirmedCounts[idx]}/${evt.maxPlayers}** — <t:${unix}:F>  ·  <t:${unix}:R>${msgLink}`;
   });
 
   const chunks = chunkEmbedLines(lines, 950);
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`📅 Lịch Bang Chiến & Sự Kiện Sắp Tới (${rows.length})`)
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Dùng mã 8 ký tự đầu để thao tác nhanh' })
+    .setTitle(`📅 Bang mình có ${rows.length} sự kiện sắp tới`)
+    .setFooter({ text: 'Bổng Ngoo  • Dùng mã 8 ký tự đầu để thao tác nhanh' })
     .setTimestamp();
 
   chunks.forEach((chunk, idx) => {
     embed.addFields({
-      name: chunks.length === 1 ? 'Danh sách sự kiện' : `Danh sách sự kiện (${idx + 1}/${chunks.length})`,
+      name: chunks.length === 1 ? 'Danh sách sự kiện' : `Danh sách sự kiện · ${idx + 1}/${chunks.length}`,
       value: chunk,
       inline: false,
     });
@@ -394,8 +394,8 @@ async function handleEventLock(
 
   await interaction.editReply({
     content: unlock
-      ? `🔓 Đã **mở lại** sổ điểm danh cho trận **${event.title}** (\`${event.id.slice(0, 8)}\`).`
-      : `🔒 Đã **khóa sổ** điểm danh cho trận **${event.title}** (\`${event.id.slice(0, 8)}\`). Toàn bộ 5 nút điểm danh đã được vô hiệu hóa.`,
+      ? `🔓 Đã **mở lại** sổ điểm danh cho trận **${event.title}**  ·  \`${event.id.slice(0, 8)}\`.`
+      : `🔒 Đã **khóa sổ** điểm danh cho trận **${event.title}**  ·  \`${event.id.slice(0, 8)}\`. Muốn thay đổi thì mở lại điểm danh nha.`,
   });
 }
 
@@ -448,9 +448,9 @@ async function handleEventResult(
   ctx.sheetsSync?.schedule(guildId, event.id);
 
   await interaction.editReply({
-    content: `🏁 Đã chốt kết quả trận **${event.title}** (\`${event.id.slice(0, 8)}\`): **${getMatchResultLabel(result)}**${
+    content: `🏁 Đã chốt kết quả trận **${event.title}**  ·  \`${event.id.slice(0, 8)}\`: **${getMatchResultLabel(result)}**${
       patch.opponentName !== undefined && patch.opponentName
-        ? ` (Đối thủ: **${patch.opponentName}**)`
+        ? `  ·  Đối thủ **${patch.opponentName}**`
         : ''
     }.`,
   });
@@ -488,7 +488,7 @@ async function handleEventPinSheet(
   ctx.sheetsSync?.schedule(guildId, event.id);
 
   await interaction.editReply({
-    content: `📌 Đã ghim trận **${event.title}** (\`${event.id.slice(0, 8)}\`) làm trận chính trên tab \`Doi_Hinh_Chinh\` của Google Sheets!`,
+    content: `📌 Đã ghim trận **${event.title}**  ·  \`${event.id.slice(0, 8)}\` làm trận chính trên tab \`Doi_Hinh_Chinh\` của Google Sheets!`,
   });
 }
 
@@ -563,8 +563,8 @@ async function handleEventRemind(
       : '';
 
   const headerLines = [
-    `🔔 **NHẮC LỊCH: ${event.title}**`,
-    `⏰ Bắt đầu: <t:${unix}:F> (<t:${unix}:R>)${voiceHint}${msgLink}`,
+    `🔔 Cả bang ơi, nhớ lịch **${event.title}** nha!`,
+    `⏰ Bắt đầu: <t:${unix}:F>  ·  <t:${unix}:R>${voiceHint}${msgLink}`,
   ];
 
   const signedMentions = signedUpUserIds.map((id) => `<@${id}>`);
@@ -573,7 +573,7 @@ async function handleEventRemind(
 
   if (signedMentions.length === 0 && unsignedMentions.length === 0) {
     await targetChannel.send({
-      content: `${headerLines.join('\n')}\n📣 Hiện chưa có thành viên nào điểm danh. Mọi người bấm nút đăng ký giúp bang nha!`,
+      content: `${headerLines.join('\n')}\nAi đi được thì bấm **Tham gia** giúp Bổng nha!`,
       allowedMentions: { parse: [] },
     });
   } else {
@@ -660,25 +660,25 @@ async function handleEventCheckinVoice(
 
   const embed = new EmbedBuilder()
     .setColor(BONG_NGOO_ACCENT_COLOR)
-    .setTitle(`🔊 Điểm Danh Voice — ${event.title}`)
+    .setTitle(`🎙️ Điểm danh voice  · ${event.title}`)
     .setDescription(
       `Mã sự kiện: \`${event.id.slice(0, 8)}\` • Phát hiện **${voiceUserIds.size}** thành viên trong kênh Voice.`,
     )
     .addFields(
       { name: '✅ Đã cộng điểm mới', value: `**${result.awardedCount}**`, inline: true },
-      { name: '🚶 Walk-in bổ sung', value: `**${result.walkInCount}**`, inline: true },
+      { name: '🚶 Có mặt ngoài danh sách', value: `**${result.walkInCount}**`, inline: true },
       { name: '⏭️ Bỏ qua trùng lặp', value: `**${result.skippedDuplicates}**`, inline: true },
     )
-    .setFooter({ text: 'Bổng Ngoo (Tố Vấn) • Chấm công bất biến theo sự kiện' })
+    .setFooter({ text: 'Bổng Ngoo  • Mỗi trận chỉ cộng điểm một lần' })
     .setTimestamp();
 
   const components: Array<ActionRowBuilder<ButtonBuilder>> = [];
   if (result.pendingNoShows.length > 0) {
     const mentions = result.pendingNoShows.slice(0, 30).map((id) => `<@${id}>`);
     const extraCount = result.pendingNoShows.length - mentions.length;
-    const suffix = extraCount > 0 ? ` *(và ${extraCount} người khác)*` : '';
+    const suffix = extraCount > 0 ? ` và ${extraCount} người khác` : '';
     embed.addFields({
-      name: `⚠️ Chờ xác nhận No-Show (${result.pendingNoShows.length})`,
+      name: `⚠️ Kiểm tra trước khi trừ điểm  ·  ${result.pendingNoShows.length} người`,
       value: `${mentions.join(', ')}${suffix}`.slice(0, 1024),
       inline: false,
     });
@@ -687,7 +687,7 @@ async function handleEventCheckinVoice(
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder()
           .setCustomId(`evt:noshow-confirm:${event.id}`)
-          .setLabel('Xác nhận trừ điểm No-Show')
+          .setLabel('Xác nhận trừ điểm người vắng')
           .setEmoji('⚠️')
           .setStyle(ButtonStyle.Danger),
       ),

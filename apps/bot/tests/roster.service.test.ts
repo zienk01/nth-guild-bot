@@ -1018,8 +1018,22 @@ describe('Roster Service & Signup UI', () => {
       'evt:absent:',
       'evt:noshow-confirm:',
     ]);
-    expect(registry.selectHandlers.map((h) => h.prefix)).toEqual(['evt:quickclass:']);
+    expect(registry.selectHandlers.map((h) => h.prefix)).toEqual(['evt:quickclass:', 'help:']);
     expect(registry.modalHandlers.map((h) => h.prefix)).toEqual(['evt:absentmodal:']);
+  });
+
+  it('shows available slots, full and overflow states without implying closed events are open', () => {
+    const event = makeEventRow({ maxPlayers: 2 });
+    const member = { status: 'CONFIRMED', classEmoji: '🌸', discordUserId: 'u1', signedAt: new Date() } as const;
+    for (const [count, label] of [[0, 'Còn 2 chỗ'], [2, 'Đủ đội hình'], [3, 'Vượt 1 chỗ']] as const) {
+      const signups = Array(count).fill(member);
+      const card = renderEventRosterEmbeds({ event, classes: [], signups })[0].toJSON();
+      expect(card.description).toContain(label);
+      expect(card.author?.name).toContain('Đang mở');
+    }
+    const locked = renderEventRosterEmbeds({ event: { ...event, status: 'LOCKED' }, classes: [], signups: [] })[0].toJSON();
+    expect(locked.author?.name).toContain('Đã khóa');
+    expect(locked.description).not.toContain('Còn 2 chỗ');
   });
 
   it('enforces /event RBAC and executes create, list, lock, result, pin-sheet, and remind', async () => {

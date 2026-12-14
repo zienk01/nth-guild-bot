@@ -478,18 +478,18 @@ export async function loadEventTeamRoster(
   };
 }
 
-function formatLaneBadge(laneRole: string | null | undefined): string {
+export function formatLaneBadge(laneRole: string | null | undefined): string {
   if (!laneRole) {
     return '';
   }
   const normalized = laneRole.trim().toUpperCase();
   const iconMap: Record<string, string> = {
-    OFFENSE: '⚔️ OFFENSE',
-    DEFENSE: '🛡️ DEFENSE',
-    FLANK: '🗡️ FLANK',
-    TOWER: '🗼 TOWER',
+    OFFENSE: '⚔️ Tấn công',
+    DEFENSE: '🛡️ Phòng thủ',
+    FLANK: '🗡️ Đánh sườn',
+    TOWER: '🗼 Trụ',
   };
-  return ` [${iconMap[normalized] ?? normalized}]`;
+  return `  ·  ${iconMap[normalized] ?? normalized}`;
 }
 
 function formatTeamMemberLine(member: MemberView, fallbackSlot: number): string {
@@ -516,7 +516,7 @@ function buildTeamEmbedFields(
     const laneBadge = formatLaneBadge(sq.laneRole);
     const totalPower = sq.members.reduce((sum, m) => sum + Math.max(0, m.combatPower), 0);
     const powerText = totalPower > 0 ? ` • CL: ${totalPower.toLocaleString('en-US')}` : '';
-    const baseName = `${squadLabel}${laneBadge} (${sq.members.length}/${sq.maxSlots})${powerText}`;
+    const baseName = `${squadLabel}${laneBadge}  ·  ${sq.members.length}/${sq.maxSlots}${powerText}`;
 
     if (sq.members.length === 0) {
       fields.push({
@@ -548,7 +548,7 @@ function buildTeamEmbedFields(
     const reserveLines = reserves.map((member, idx) => formatTeamMemberLine(member, idx + 1));
     const chunks = chunkEmbedLines(reserveLines, MAX_FIELD_LINE_CHARS);
     chunks.forEach((chunk, chunkIdx) => {
-      const baseTitle = `🪑 Dự bị / Chờ xếp tổ (${reserves.length})`;
+      const baseTitle = `🪑 Chờ xếp tổ  ·  ${reserves.length}`;
       fields.push({
         name: truncateText(
           chunks.length === 1 ? baseTitle : `${baseTitle} — Phần ${chunkIdx + 1}/${chunks.length}`,
@@ -572,7 +572,7 @@ export function renderTeamRosterEmbeds(
   squads: SquadView[],
   reserves: MemberView[],
 ): EmbedBuilder[] {
-  const baseTitle = truncateText(`⚔️ Đội Hình Bang Chiến — ${eventTitle}`, 230);
+  const baseTitle = truncateText(`⚔️ Đội hình  · ${eventTitle}`, 230);
   const totalAssigned = squads.reduce((sum, sq) => sum + sq.members.length, 0);
   const totalCapacity = squads.reduce((sum, sq) => sum + sq.maxSlots, 0);
   const totalPower = squads.reduce(
@@ -581,7 +581,7 @@ export function renderTeamRosterEmbeds(
   );
 
   const summaryParts = [
-    `👥 **Chính thức:** **${totalAssigned}/${totalCapacity}** (${squads.length} tổ đội)`,
+    `👥 **Chính thức:** **${totalAssigned}/${totalCapacity}**  ·  ${squads.length} tổ`,
     `🪑 **Dự bị:** **${reserves.length}**`,
   ];
   if (totalPower > 0) {
@@ -593,7 +593,7 @@ export function renderTeamRosterEmbeds(
   );
 
   const fields = buildTeamEmbedFields(squads, reserves);
-  const footerPlaceholder = 'Bổng Ngoo (Tố Vấn) • Đội hình Bang Chiến • Trang 99/99';
+  const footerPlaceholder = 'Bổng Ngoo  • Đội hình Bang Chiến • Trang 99/99';
   const headerOverhead = baseTitle.length + description.length + footerPlaceholder.length + 780;
   const maxEmbedBudget = Math.max(headerOverhead + 1100, 5200);
 
@@ -614,7 +614,7 @@ export function renderTeamRosterEmbeds(
     if (pageIdx === 0) {
       embed.setTitle(baseTitle).setDescription(description);
     } else {
-      embed.setTitle(truncateText(`${baseTitle} (Trang ${pageIdx + 1}/${totalPages})`, 256));
+      embed.setTitle(truncateText(`${baseTitle} · Trang ${pageIdx + 1}/${totalPages}`, 256));
     }
 
     if (bucketFields.length > 0) {
@@ -622,7 +622,7 @@ export function renderTeamRosterEmbeds(
     }
 
     const pageSuffix = totalPages > 1 ? ` • Trang ${pageIdx + 1}/${totalPages}` : '';
-    embed.setFooter({ text: `Bổng Ngoo (Tố Vấn) • Đội hình Bang Chiến${pageSuffix}` });
+    embed.setFooter({ text: `Bổng Ngoo  • Đội hình Bang Chiến${pageSuffix}` });
     return embed;
   };
 

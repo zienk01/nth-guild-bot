@@ -126,7 +126,7 @@ export async function sendSafeEphemeralReply(
 function formatTierLabel(tier: MemberTier): string {
   switch (tier) {
     case 'GUILD_MASTER':
-      return '**Bang Chủ** (hoặc Quản trị viên máy chủ)';
+      return '**Bang Chủ** hoặc quản trị viên máy chủ';
     case 'OFFICER':
       return '**Officer / Leader** trở lên';
     default:
@@ -199,7 +199,7 @@ export async function replyRbacDenied(
   );
   await sendSafeEphemeralReply(
     interaction,
-    `🚫 Bổng Ngoo xin lỗi nha! Thao tác này chỉ dành cho ${formatTierLabel(requiredTier)}.`,
+    `🔒 Việc này cần ${formatTierLabel(requiredTier)} nha.`,
   );
 }
 
@@ -270,7 +270,7 @@ async function runWithRbacAndBoundary<T extends EphemeralRepliableInteraction>(
     try {
       await sendSafeEphemeralReply(
         interaction,
-        `❌ Ôi hỏng rồi, Bổng Ngoo gặp sự cố khi xử lý yêu cầu này. Mã tra cứu lỗi: \`${interaction.id}\``,
+        `🥺 Bổng chưa làm xong, thử lại giúp Bổng nha! Mã lỗi \`${interaction.id}\``,
       );
     } catch (replyErr) {
       ctx.logger.warn(
@@ -361,7 +361,7 @@ export async function routeInteraction(
       );
       await sendSafeEphemeralReply(
         interaction,
-        '⚠️ Nút bấm này chưa được hỗ trợ hoặc đã hết hạn.',
+        'Nút này không dùng được nữa rồi. Mở lại lệnh để lấy nút mới nha!',
       ).catch(() => undefined);
       return;
     }

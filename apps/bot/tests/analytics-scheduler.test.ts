@@ -980,7 +980,8 @@ describe('Analytics Service, /stats, /overview & UTC+7 Scheduler', () => {
     expect(leaderEmbedJson).toContain('Tố Vấn');
     expect(leaderEmbedJson).toContain('Thiết Y');
     expect(leaderEmbedJson).toContain('202,500'); // avg CP of Squad 1: (195000 + 210000)/2
-    expect(leaderEmbedJson).toContain('Pending No-Show (2)');
+    expect(leaderEmbedJson).toContain('Chờ xác nhận vắng: 2');
+    expect(leaderEmbedJson).toContain('Đã chốt: 0');
     expect(leaderEmbedJson).toContain('<@u1>');
     expect(leaderEmbedJson).toContain('<@u2>');
     expect(leaderEmbedJson).toContain('Hắc Long');
@@ -1002,7 +1003,8 @@ describe('Analytics Service, /stats, /overview & UTC+7 Scheduler', () => {
     );
     expect(overviewJson).toContain('66.7%');
     expect(overviewJson).toContain('33.3%');
-    expect(overviewJson).toContain('2W - 1L - 0D');
+    expect(overviewJson).toContain('Thắng · Thua · Hòa');
+    expect(overviewJson).toContain('2 · 1 · 0');
     expect(overviewJson).toContain('Thần Tương');
     expect(overviewJson).toContain('<:nth_to_van:100000000000000006>');
     expect(overviewJson).toContain('█');

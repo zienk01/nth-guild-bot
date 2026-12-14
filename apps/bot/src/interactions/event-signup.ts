@@ -14,7 +14,7 @@ import {
 } from 'discord.js';
 import type { GameClassRow } from '@nth/db';
 import type { SignupStatus } from '@nth/shared';
-import { fetchGuildClasses } from '../commands/helpers.js';
+import { fetchGuildClasses, ROLE_BADGES } from '../commands/helpers.js';
 import { checkInteractionTier, replyRbacDenied } from '../events/interactionCreate.js';
 import { applyNoShowPenalties } from '../services/points.service.js';
 import {
@@ -30,10 +30,10 @@ import type { BotContext, ComponentHandler } from '../types.js';
 type QuickClassMode = 'CONFIRMED' | 'KEEP_OR_CONFIRM';
 
 const SIGNUP_STATUS_LABELS: Record<SignupStatus, string> = {
-  CONFIRMED: '✅ Tham gia (Chính thức)',
+  CONFIRMED: '✅ Chính thức',
   BENCH: '🪑 Dự bị',
   TENTATIVE: '⏰ Vào trễ',
-  ABSENT: '❌ Xin vắng',
+  ABSENT: '🌙 Xin vắng',
 };
 
 function parseSuffixId(customId: string, prefix: string): string | null {
@@ -73,13 +73,13 @@ async function checkEventOpen(
   if (!event || event.guildId !== guildId) {
     return {
       ok: false,
-      message: '⚠️ Không tìm thấy sự kiện này (có thể sự kiện đã bị xóa).',
+      message: 'Bổng không tìm thấy trận này nữa. Xem lịch mới trong `/event list` nha!',
     };
   }
   if (event.status === 'LOCKED') {
     return {
       ok: false,
-      message: '🔒 Sự kiện này đã khóa sổ điểm danh rồi. Liên hệ Officer nếu cần hỗ trợ nha!',
+      message: '🔒 Trận này đã khóa sổ rồi. Nếu cần đổi, nhắn Officer giúp Bổng nha!',
     };
   }
   if (event.status === 'COMPLETED') {
@@ -124,7 +124,7 @@ function buildQuickClassSelectRow(
 ): ActionRowBuilder<StringSelectMenuBuilder> {
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`evt:quickclass:${eventId}:${mode}`)
-    .setPlaceholder('Chọn lưu phái của bạn...')
+    .setPlaceholder('Trận này bạn chơi phái nào?')
     .setMinValues(1)
     .setMaxValues(1)
     .addOptions(
@@ -132,7 +132,7 @@ function buildQuickClassSelectRow(
         const option = new StringSelectMenuOptionBuilder()
           .setLabel(cls.nameVi.slice(0, 100))
           .setValue(cls.id)
-          .setDescription(`${cls.code} • ${cls.roleGroup}`.slice(0, 100));
+          .setDescription(`${ROLE_BADGES[cls.roleGroup]} • ${cls.code}`.slice(0, 100));
         const emoji = resolveOptionEmoji(cls);
         if (emoji) {
           option.setEmoji(emoji);
@@ -209,7 +209,7 @@ async function handleJoinButton(
     await safeRefreshAndSync(interaction.client, ctx, guildId, eventId, interaction.id);
 
     await interaction.editReply({
-      content: `✅ Đã ghi nhận bạn **Tham gia** trận **${gate.event.title}** với lưu phái ${matchedProfileClass.emojiMarkup} **${matchedProfileClass.nameVi}**!`,
+      content: `✅ Bổng ghi tên bạn vào **${gate.event.title}** rồi nha!\n${matchedProfileClass.emojiMarkup} **${matchedProfileClass.nameVi}**  ·  Chính thức`,
     });
     return;
   }
@@ -225,7 +225,7 @@ async function handleJoinButton(
   const selectRow = buildQuickClassSelectRow(eventId, 'CONFIRMED', activeClasses);
   await interaction.editReply({
     content:
-      '🌸 Bạn chưa khai báo `/profile set`. Chọn nhanh **Lưu phái** bên dưới để hoàn tất điểm danh **Tham gia** ngay:',
+      '🌸 Chọn phái bên dưới để Bổng ghi tên bạn vào trận nha! Muốn lần sau khỏi chọn lại thì dùng `/profile set`.',
     components: [selectRow],
   });
 }
@@ -265,12 +265,12 @@ async function handleClassButton(
 
   const statusHint =
     existing && existing.status !== 'ABSENT'
-      ? ` (giữ nguyên trạng thái **${SIGNUP_STATUS_LABELS[existing.status]}**)`
+      ? `\nBổng vẫn giữ bạn ở nhóm **${SIGNUP_STATUS_LABELS[existing.status]}** nha.`
       : '';
   const selectRow = buildQuickClassSelectRow(eventId, 'KEEP_OR_CONFIRM', activeClasses);
 
   await interaction.editReply({
-    content: `🔄 Chọn **Lưu phái** bạn muốn cầm cho trận **${gate.event.title}**${statusHint}:`,
+    content: `Trận **${gate.event.title}** bạn muốn chơi phái nào nè?${statusHint}`,
     components: [selectRow],
   });
 }
@@ -313,7 +313,7 @@ async function handleQuickStatusButton(
     : '';
 
   await interaction.editReply({
-    content: `✅ Đã cập nhật trạng thái **${SIGNUP_STATUS_LABELS[status]}** cho trận **${gate.event.title}**.${profileTip}`,
+    content: `**${SIGNUP_STATUS_LABELS[status]}**  ·  ${gate.event.title}\nBổng ghi lại rồi nha!${profileTip}`,
   });
 }
 
@@ -329,11 +329,11 @@ async function handleAbsentButton(interaction: ButtonInteraction): Promise<void>
 
   const modal = new ModalBuilder()
     .setCustomId(`evt:absentmodal:${eventId}`)
-    .setTitle('Xin vắng tham gia sự kiện');
+    .setTitle('Báo vắng trận này');
 
   const reasonInput = new TextInputBuilder()
     .setCustomId('reason')
-    .setLabel('Lý do xin vắng (không bắt buộc)')
+    .setLabel('Lý do xin vắng · Có thể để trống')
     .setStyle(TextInputStyle.Paragraph)
     .setMaxLength(200)
     .setRequired(false)
@@ -402,7 +402,7 @@ async function handleQuickClassSelect(
   await safeRefreshAndSync(interaction.client, ctx, guildId, parsed.eventId, interaction.id);
 
   await interaction.editReply({
-    content: `✅ Đã cập nhật lưu phái ${selectedClass.emojiMarkup} **${selectedClass.nameVi}** (${SIGNUP_STATUS_LABELS[nextStatus]}) cho trận **${gate.event.title}**!`,
+    content: `${selectedClass.emojiMarkup} **${selectedClass.nameVi}**  ·  ${SIGNUP_STATUS_LABELS[nextStatus]}\nBổng lưu phái cho trận **${gate.event.title}** rồi nha!`,
     components: [],
   });
 }
@@ -443,7 +443,7 @@ async function handleAbsentModalSubmit(
 
   const reasonSuffix = note ? `\n📝 Lý do: *${note}*` : '';
   await interaction.editReply({
-    content: `✅ Đã ghi nhận bạn **Xin vắng** trận **${gate.event.title}**.${reasonSuffix}`,
+    content: `🌙 Bổng đã ghi bạn **xin vắng** trận **${gate.event.title}** rồi. Hẹn trận sau nha!${reasonSuffix}`,
   });
 }
 
@@ -486,7 +486,7 @@ async function handleNoShowConfirmButton(
     content: [
       `⚠️ Đã xác nhận trừ điểm **No-Show** cho sự kiện \`${eventId.slice(0, 8)}\`:`,
       `• Đã trừ điểm: **${result.penalizedCount}** thành viên`,
-      `• Bỏ qua (đã xử lý trước đó): **${result.skippedDuplicates}** thành viên`,
+      `• Đã xử lý từ trước, không trừ lại: **${result.skippedDuplicates}** thành viên`,
     ].join('\n'),
   });
 }
